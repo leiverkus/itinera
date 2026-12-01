@@ -234,7 +234,7 @@ by factor²). A genuine tiled builder remains a future option.
 
 ### 7. Switchback / turn costs — OPEN
 The one methods item still open (tracked as the single open roadmap entry in the
-paper, `paper/itinera-Artikel/output/publication/article/article.qmd`). Realistic
+paper, `paper/output/article/article.qmd`). Realistic
 hairpin curves above the critical slope require a **turn-aware graph**: a node
 per *(cell, incoming direction)* rather than per cell, with a penalty added when
 the outgoing direction differs from the incoming one. This cannot reuse the
