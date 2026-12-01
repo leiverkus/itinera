@@ -21,8 +21,11 @@ jobs:
         run: flake8 .
 
   test:
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest (26.04) no longer provides Python 3.9, which
+    # QGIS 3.28 LTR still ships, so the oldest supported Python must stay tested.
+    runs-on: ubuntu-24.04
     strategy:
+      fail-fast: false
       matrix:
         python-version: ["3.9", "3.12"]
     steps:
