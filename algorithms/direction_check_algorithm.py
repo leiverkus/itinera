@@ -24,6 +24,7 @@ else:
 
 from ..core.conductance import build_conductance
 from ..core.direction import direction_check
+from ..core.expression import parse_cost_formula, is_symmetric_formula
 from ..core import cost_functions as cf
 from ._raster_params import (
     load_aligned_raster, load_metric_grid, warn_if_large,
@@ -98,6 +99,10 @@ class DirectionCheckAlgorithm(QgsProcessingAlgorithm):
                 "%s is symmetric: both directions give the same cost and, "
                 "barring ties, the same path." % cf.COST_FUNCTION_LABELS[fn_idx])
         cost_params = read_cost_params(self, parameters, context)
+        if fn_key in cf.NEEDS_FORMULA and cost_params.get("formula"):
+            if is_symmetric_formula(parse_cost_formula(cost_params["formula"])):
+                feedback.pushInfo("The custom formula is symmetric in s: both "
+                                  "directions give the same cost.")
         multiplier = load_aligned_raster(
             self.parameterAsRasterLayer(parameters, self.MULTIPLIER, context),
             grid, dem_layer.crs(), "Barrier/multiplier raster")

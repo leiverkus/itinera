@@ -70,6 +70,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   original position. In the stochastic run passability comes from the
   unperturbed DEM and barriers.
 
+- **Custom cost formula** — new cost function *Custom formula (in s and d)*
+  (appended to the registry; existing enum indices unchanged) with an advanced
+  field *Custom cost formula* on every algorithm that builds a cost surface,
+  e.g. `(1 + (abs(s)/0.08)**2) * d`. The text is **never evaluated as Python**:
+  `core/expression.py::parse_cost_formula` parses it with `ast`, checks every
+  node against a whitelist (numbers, `s`, `d`, `pi`, `e`, arithmetic, single
+  comparisons, a fixed set of numpy functions incl. `where`), caps length and
+  size, evaluates the tree with its own interpreter (numbers as floats, so
+  `9**9**9` cannot hang) and requires finite positive costs on −50 %…+50 %
+  that do not fall with `d`. Non-positive results beyond that make the slope
+  impassable. Exported as `itinera.parse_cost_formula`, `validate_cost_formula`,
+  `is_symmetric_formula`, `FormulaError`. The stochastic run's parameter
+  jitter now leaves non-numeric cost parameters untouched (numeric jitter and
+  its random stream are unchanged); *Sensitivity analysis* no longer
+  preselects the formula entry, and the map tool does not offer it.
+
 - **Direction check (A→B vs B→A)** — new Processing algorithm (group
   *Paths*). Computes the least-cost path from A to each B and back, writes
   both as lines and reports per pair the cost ratio, the share of shared

@@ -12,6 +12,8 @@ anisotropy. This is the central difference from isotropic MCP approaches.
 
 import numpy as np
 
+from .expression import parse_cost_formula
+
 # Small epsilon to avoid division by zero in speed-based functions.
 _EPS = 1e-9
 
@@ -250,6 +252,22 @@ def herzog_vehicle(slope, distance, *, critical_slope=0.08, **_):
     return (1.0 + (s / critical_slope) ** 2) * distance
 
 
+def custom_formula(slope, distance, *, formula=None, **_):
+    """User-defined cost from a formula string in ``s`` and ``d``.
+
+    ``formula`` (passed via ``cost_params``) is parsed safely — never with
+    ``eval`` — by :func:`core.expression.parse_cost_formula`, e.g.
+    ``(1 + (abs(s) / 0.08)**2) * d``. Non-positive or non-finite results make
+    the edge impassable. Whether the result is anisotropic depends on the
+    formula; one in ``abs(s)`` only is symmetric (see CLAUDE.md constraint 3).
+    """
+    if not formula:
+        raise ValueError(
+            "The custom formula cost function needs a formula (parameter "
+            "'Custom cost formula'), e.g. (1 + (abs(s)/0.08)**2) * d")
+    return parse_cost_formula(formula)(slope, distance)
+
+
 # Registry consumed by the Processing algorithms (enum order matters for the
 # parameter dropdown, so keep this list stable -- append new functions, never
 # reorder).
@@ -265,6 +283,7 @@ COST_FUNCTIONS = {
     "wheeled": wheeled,
     "pack_animal": pack_animal,
     "herzog_vehicle": herzog_vehicle,
+    "custom_formula": custom_formula,
 }
 
 COST_FUNCTION_LABELS = [
@@ -279,10 +298,15 @@ COST_FUNCTION_LABELS = [
     "Wheeled (cart, critical slope — experimental)",
     "Pack animal (critical slope — experimental)",
     "Herzog vehicle (symmetric critical slope)",
+    "Custom formula (in s and d)",
 ]
 
 # Registered functions that are symmetric in slope by design (cost depends on
 # |slope| only). Everything else is anisotropic; see CLAUDE.md constraint 3.
 SYMMETRIC_COST_FUNCTIONS = frozenset({"herzog_vehicle"})
+
+# Registered functions that cannot run without a user-supplied parameter (the
+# formula). Excluded from "all functions" defaults and the map tool.
+NEEDS_FORMULA = frozenset({"custom_formula"})
 
 COST_FUNCTION_KEYS = list(COST_FUNCTIONS.keys())

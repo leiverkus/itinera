@@ -7,7 +7,10 @@ import pytest
 from core import cost_functions as cf
 
 DIST = 10.0
-ALL_FUNCS = list(cf.COST_FUNCTIONS.items())
+# Built-in models. The custom-formula entry needs a user formula and is tested
+# in tests/test_expression.py instead.
+ALL_FUNCS = [(k, f) for k, f in cf.COST_FUNCTIONS.items()
+             if k not in cf.NEEDS_FORMULA]
 
 # Functions where uphill must cost more than the mirrored downhill. One model is
 # intentionally excluded because it makes *downhill* the costlier direction at
@@ -84,7 +87,7 @@ def test_cost_scales_with_distance(key, fn):
 def test_registry_accepts_cost_params():
     """Every function must tolerate the threaded cost_params kwargs."""
     extra = {"mass": 80.0, "load": 15.0, "terrain": 1.2, "velocity": 1.1}
-    for fn in cf.COST_FUNCTIONS.values():
+    for _, fn in ALL_FUNCS:
         cost = fn(np.array([0.1, -0.1]), DIST, **extra)
         assert np.all(np.isfinite(cost))
 

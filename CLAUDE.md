@@ -132,6 +132,13 @@ Node indexing is **row-major**: `node = row * n_cols + col`. Helpers:
   argument of `build_conductance` / `build_conductance_friction` /
   `stochastic_lcp`. The shared `algorithms/_cost_params.py` helper adds the GUI
   fields (`add_cost_params`) and reads them back (`read_cost_params`).
+- **User formulas** (`custom_formula`, last registry entry) are parsed by
+  `core/expression.py` with `ast` against a whitelist and evaluated by its own
+  tree interpreter. **Never `eval`/`exec`/`compile` user text** — formulas
+  travel inside shared models and batch files. Extend the whitelist only with
+  pure numpy element-wise functions, and add a rejection test for anything
+  risky. `custom_formula` is in `NEEDS_FORMULA`, so it is left out of
+  "all functions" defaults and the map tool.
 
 ## Testing
 

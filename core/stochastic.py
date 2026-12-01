@@ -174,11 +174,18 @@ def add_global_stochasticity(matrix, drop_fraction, rng):
 
 
 def _jitter_params(cost_params, jitter, rng):
-    """Multiply each cost parameter by an independent uniform(1-j, 1+j) factor."""
+    """Multiply each numeric cost parameter by an independent uniform(1-j, 1+j)
+    factor. Non-numeric parameters (a custom ``formula`` string) are passed
+    through unchanged and draw no random numbers."""
     if not cost_params:
         return cost_params
-    factors = rng.uniform(1.0 - jitter, 1.0 + jitter, size=len(cost_params))
-    return {k: v * f for (k, v), f in zip(cost_params.items(), factors)}
+    numeric = [k for k, v in cost_params.items()
+               if isinstance(v, (int, float, np.number))
+               and not isinstance(v, bool)]
+    factors = rng.uniform(1.0 - jitter, 1.0 + jitter, size=len(numeric))
+    out = dict(cost_params)
+    out.update({k: cost_params[k] * f for k, f in zip(numeric, factors)})
+    return out
 
 
 # z for a two-sided 95% interval — the confidence level of the error bound.

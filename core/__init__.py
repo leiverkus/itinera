@@ -14,7 +14,7 @@ where it needs raster I/O.
 from .cost_functions import (
     tobler, tobler_offpath, herzog, naismith, llobera_sluckin,
     irmischer_clarke, minetti, pandolf, wheeled, pack_animal,
-    herzog_vehicle,
+    herzog_vehicle, custom_formula,
 )
 from .conductance import (
     build_conductance, build_conductance_friction,
@@ -40,6 +40,10 @@ from .grid_align import (
 )
 from .dem_checks import check_elevation_range
 from .direction import direction_check
+from .expression import (
+    parse_cost_formula, validate_cost_formula, is_symmetric_formula,
+    FormulaError,
+)
 from .snap import passable_nodes, snap_to_passable
 from .memory import estimate_conductance_bytes, format_bytes
 from .resample import block_reduce_mean
@@ -48,7 +52,7 @@ __all__ = [
     # cost functions
     "tobler", "tobler_offpath", "herzog", "naismith", "llobera_sluckin",
     "irmischer_clarke", "minetti", "pandolf", "wheeled", "pack_animal",
-    "herzog_vehicle",
+    "herzog_vehicle", "custom_formula",
     # conductance
     "build_conductance", "build_conductance_friction",
     "rowcol_to_node", "node_to_rowcol",
@@ -76,6 +80,9 @@ __all__ = [
     "check_cellsize", "MIN_PLAUSIBLE_CELLSIZE",
     # DEM plausibility
     "check_elevation_range",
+    # user cost formulas (safe parser)
+    "parse_cost_formula", "validate_cost_formula", "is_symmetric_formula",
+    "FormulaError",
     # direction check (forward vs reverse path)
     "direction_check",
     # snapping points to passable cells

@@ -68,7 +68,8 @@ class SensitivityAnalysisAlgorithm(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterEnum(
             self.COST_FNS, "Cost functions to sweep",
             options=cf.COST_FUNCTION_LABELS, allowMultiple=True,
-            defaultValue=list(range(len(cf.COST_FUNCTION_LABELS)))))
+            defaultValue=[i for i, k in enumerate(cf.COST_FUNCTION_KEYS)
+                          if k not in cf.NEEDS_FORMULA]))
         self.addParameter(QgsProcessingParameterEnum(
             self.NEIGHBOURS, "Connectivities to sweep",
             options=self._NEIGHBOUR_OPTS, allowMultiple=True,

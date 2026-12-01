@@ -22,11 +22,15 @@ class LcpSettingsDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Interactive LCP settings")
 
+        # Functions that need a formula have no input here; leave them out.
+        self._keys = [k for k in cf.COST_FUNCTION_KEYS
+                      if k not in cf.NEEDS_FORMULA]
         self.cost_combo = QComboBox()
-        self.cost_combo.addItems(cf.COST_FUNCTION_LABELS)
-        if cost_key in cf.COST_FUNCTION_KEYS:
-            self.cost_combo.setCurrentIndex(
-                cf.COST_FUNCTION_KEYS.index(cost_key))
+        self.cost_combo.addItems(
+            [cf.COST_FUNCTION_LABELS[cf.COST_FUNCTION_KEYS.index(k)]
+             for k in self._keys])
+        if cost_key in self._keys:
+            self.cost_combo.setCurrentIndex(self._keys.index(cost_key))
 
         self.nb_combo = QComboBox()
         self.nb_combo.addItems([str(v) for v in NEIGHBOUR_VALUES])
@@ -49,7 +53,7 @@ class LcpSettingsDialog(QDialog):
         self.setLayout(layout)
 
     def selected_cost_key(self):
-        return cf.COST_FUNCTION_KEYS[self.cost_combo.currentIndex()]
+        return self._keys[self.cost_combo.currentIndex()]
 
     def selected_neighbours(self):
         return NEIGHBOUR_VALUES[self.nb_combo.currentIndex()]

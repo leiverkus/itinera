@@ -58,7 +58,7 @@ Literature for every method is in [REFERENCES.md](REFERENCES.md) /
   by swapping origin and destination — and report the difference rather than
   a single path.
 
-- **Cost functions.** Each maps `(slope, distance) → cost` (eleven available):
+- **Cost functions.** Each maps `(slope, distance) → cost` (twelve available, the last one user-defined):
   | Key | Reference | Cost type | Direction |
   |---|---|---|---|
   | Tobler / Tobler off-path | Tobler 1993 | travel time | uphill costlier; max speed on gentle downhill |
@@ -71,6 +71,7 @@ Literature for every method is in [REFERENCES.md](REFERENCES.md) /
   | Wheeled (cart) | *experimental heuristic* (concept: Herzog 2013; Verhagen 2019) | critical slope | uphill costlier; 8 % up / 15 % down (illustrative defaults) — **direction-dependent** |
   | Pack animal | *experimental heuristic* (no validated function exists) | critical slope | uphill costlier; ~25 % critical up (illustrative default) |
   | Herzog vehicle | Herzog 2014 (sect. 5.1.4) | critical slope | **symmetric** by design: `1 + (abs(s)/š)²`, š = 8 % default (range 8–15 %) |
+  | Custom formula | your own | any | depends on the formula (see below) |
 
   **Wheeled** and **Pack animal** are anisotropic *critical-slope* presets:
   cost rises quadratically with grade (uphill limit tighter than downhill), so a
@@ -84,6 +85,29 @@ Literature for every method is in [REFERENCES.md](REFERENCES.md) /
   travel. Its critical slope š is decisive — in a Via Egnatia model š = 8 %
   kept 62 % of the path within 1 km of the reference route, š = 15 % only
   40 % — so test the range 8–15 % rather than trusting one value.
+
+  **Custom formula** lets you enter your own cost function in the advanced
+  field *Custom cost formula*, in `s` (signed slope, rise/run: 0.08 = 8 %
+  uphill, −0.08 downhill) and `d` (edge length in metres). Examples:
+  - `(1 + (abs(s)/0.08)**2) * d` — Herzog's symmetric vehicle function;
+  - `where(s > 0, 1 + (s/0.06)**2, 1 + (s/0.12)**2) * d` — an asymmetric
+    critical-slope variant with your own thresholds;
+  - `where(abs(s) < 0.2, 1 + 10*s**2, -1) * d` — impassable above 20 %.
+
+  Allowed: numbers, `s`, `d`, `pi`, `e`, `+ - * / **`, single comparisons
+  (`< <= > >=`, for `where`), and the functions `abs sqrt exp log log10 sin
+  cos tan arctan degrees radians minimum maximum where`. Nothing else — no
+  other names, attributes, imports or strings. The formula is **never run as
+  Python code**: Itinera parses it into a syntax tree, checks every element
+  against this list and evaluates the tree itself, so a formula inside a
+  shared model or batch file cannot execute anything. Itinera also checks
+  that the formula gives finite, positive costs on slopes −50 %…+50 % and
+  does not fall with `d`; outside that range a non-positive or non-finite
+  result makes the slope impassable. Whether the result is direction-dependent
+  depends on your formula (`abs(s)` only = symmetric). The formula is recorded
+  with the other inputs in the Processing history. It is not offered in the
+  interactive map tool. Python API: `itinera.parse_cost_formula(text)` returns
+  a cost function (in Python you can also pass any callable).
 
   **Pandolf** additionally takes a body mass, carried load and terrain factor.
   These appear as *advanced* parameters on every algorithm that builds a cost

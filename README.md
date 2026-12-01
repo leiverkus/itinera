@@ -114,7 +114,7 @@ anisotropy. Paths are solved with `scipy.sparse.csgraph.dijkstra`.
   Circuit theory is undirected, so the conductance is symmetrised — for the
   anisotropic current use RSP at small θ.
 
-Cost functions included (eleven): Tobler (on/off-path), Herzog, Naismith,
+Cost functions included (eleven, plus a user formula): Tobler (on/off-path), Herzog, Naismith,
 Llobera & Sluckin, **Irmischer & Clarke** (GPS-calibrated speed), **Minetti**
 (cost of transport), **Pandolf** (load-aware metabolic rate with the
 Santee/Yokota downhill correction), and the movement-mode presets **Wheeled**
@@ -124,7 +124,10 @@ critical-slope functions with illustrative default thresholds; the critical-slop
 symmetric and no validated pack-animal function exists — set the thresholds to
 your own evidence) — and **Herzog vehicle**, Herzog's (2014) symmetric
 critical-slope function `1 + (|s|/š)²` (š = 8 % default, 8–15 % range), the
-one deliberately direction-independent function. Pandolf reads optional
+one deliberately direction-independent function. **Custom formula** takes
+your own cost in `s` (slope) and `d` (metres), e.g.
+`(1 + (abs(s)/0.08)**2) * d`, parsed safely against a whitelist (never run
+as Python code). Pandolf reads optional
 body-mass / load / terrain parameters, threaded from the GUI via `cost_params`
 on every conductance-building algorithm. Add your own in `core/cost_functions.py`
 (signature `(slope, distance, **_) -> cost`) and register it in the

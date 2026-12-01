@@ -13,10 +13,11 @@ The critical-slope presets (Wheeled, Pack animal) read ``critical_up`` /
 own preset" (8/15 % for Wheeled, 25/30 % for Pack animal); only values > 0 are
 forwarded, so leaving them at 0 reproduces earlier results exactly. The
 symmetric Herzog vehicle function reads ``critical_slope`` the same way
-(0 = its preset 8 %).
+(0 = its preset 8 %). The *Custom formula* function reads ``formula``, a
+string parsed safely (never ``eval``) by ``core.expression``.
 """
 
-from qgis.core import QgsProcessingParameterNumber
+from qgis.core import QgsProcessingParameterNumber, QgsProcessingParameterString
 
 MASS = "BODY_MASS"
 LOAD = "LOAD"
@@ -24,6 +25,7 @@ TERRAIN = "TERRAIN_FACTOR"
 CRITICAL_UP = "CRITICAL_UP"
 CRITICAL_DOWN = "CRITICAL_DOWN"
 CRITICAL_SLOPE = "CRITICAL_SLOPE"
+FORMULA = "COST_FORMULA"
 
 
 def add_cost_params(alg):
@@ -60,7 +62,13 @@ def add_cost_params(alg):
         "Critical slope š [%] (Herzog vehicle; 0 = preset 8 %)",
         type=advanced, defaultValue=0.0, minValue=0.0)
 
-    for p in (mass, load, terrain, crit_up, crit_down, crit_slope):
+    formula = QgsProcessingParameterString(
+        FORMULA,
+        "Custom cost formula in s (slope) and d (metres) — for 'Custom "
+        "formula', e.g. (1 + (abs(s)/0.08)**2) * d",
+        defaultValue="", optional=True)
+
+    for p in (mass, load, terrain, crit_up, crit_down, crit_slope, formula):
         p.setFlags(p.flags() | QgsProcessingParameterNumber.FlagAdvanced)
         alg.addParameter(p)
 
@@ -82,4 +90,7 @@ def read_cost_params(alg, parameters, context):
         pct = alg.parameterAsDouble(parameters, name, context)
         if pct > 0:
             params[key] = pct / 100.0
+    formula = alg.parameterAsString(parameters, FORMULA, context).strip()
+    if formula:
+        params["formula"] = formula
     return params
