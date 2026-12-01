@@ -184,6 +184,18 @@ def wheeled(slope, distance, *, critical_up=0.08, critical_down=0.15, **_):
 
     Slopes are rise/run fractions. There is no hard cut-off — steep ground is
     quadratically (softly) impassable.
+
+    **Direction dependence.** Because the up- and downhill thresholds differ,
+    the cost of an edge depends on the direction of travel, so the least-cost
+    path from A to B can differ from the path from B to A — not only in cost but
+    in its course. In a Via Egnatia model (Thessalonica–Dyrrhachium) the share
+    of the path within 1 km of the reference route was 68 % east→west and 59 %
+    west→east. Compute both directions (swap origin and destination) before
+    interpreting a single path. Herzog (2014, sect. 5.1.4) gives the vehicle
+    function as symmetric, ``1 + (s / s_crit)^2`` with s_crit = 8–15 %, and
+    notes it is only appropriate where routes are used in both directions; no
+    published evidence was found for a milder downhill threshold. To reproduce
+    that symmetric form here, set ``critical_down = critical_up``.
     """
     up = np.maximum(slope, 0.0)
     down = np.maximum(-slope, 0.0)
@@ -199,12 +211,43 @@ def pack_animal(slope, distance, *, critical_up=0.25, critical_down=0.30, **_):
     carts. The literature on pack-animal movement stresses the *absence* of
     validated cost functions, so this is explicitly an Itinera heuristic with
     illustrative defaults — not a calibrated model. Set the thresholds to your
-    own evidence and treat results as exploratory. See :func:`wheeled`.
+    own evidence and treat results as exploratory. Like :func:`wheeled`, the
+    differing up/downhill thresholds make paths direction-dependent (A→B may
+    differ from B→A); see there.
     """
     up = np.maximum(slope, 0.0)
     down = np.maximum(-slope, 0.0)
     cost_per_m = 1.0 + (up / critical_up) ** 2 + (down / critical_down) ** 2
     return cost_per_m * distance
+
+
+def herzog_vehicle(slope, distance, *, critical_slope=0.08, **_):
+    """Herzog's symmetric vehicle cost (critical slope) — Herzog (2014).
+
+        cost/m = 1 + (|slope| / critical_slope)^2
+
+    After Herzog (2014, *Internet Archaeology* 36, sect. 5.1.4), who gives
+    ``critical_slope`` (š) as 8–15 % for wheeled vehicles; Parcero-Oubiña et
+    al. (2019, 2023) use symmetric vehicle costs for Roman roads. The default
+    š = 8 % is the lower end of that range. **The choice of š is decisive**: in
+    a Via Egnatia model (Thessalonica–Dyrrhachium) š = 8 % kept 62 % of the
+    path within 1 km of the reference route, š = 15 % only 40 %. Set it to your
+    own evidence and test the range.
+
+    **Deliberately symmetric** — the one registered cost function that is.
+    It depends only on |slope|, so cost(A→B) == cost(B→A) and the matrix built
+    from it comes out symmetric. That is *not* a forbidden after-the-fact
+    symmetrisation of the conductance matrix (CLAUDE.md constraint 3): the
+    matrix is still built edge by edge in both directions; the vehicle model
+    simply has no preferred direction. Herzog notes the form is only
+    appropriate where routes are used in both directions. For a direction-
+    dependent cart model use :func:`wheeled`.
+
+    Slopes are rise/run fractions; ``critical_slope`` likewise (0.08 = 8 %).
+    No hard cut-off — steep ground is quadratically (softly) impassable.
+    """
+    s = np.abs(np.asarray(slope, dtype=float))
+    return (1.0 + (s / critical_slope) ** 2) * distance
 
 
 # Registry consumed by the Processing algorithms (enum order matters for the
@@ -221,6 +264,7 @@ COST_FUNCTIONS = {
     "pandolf": pandolf,
     "wheeled": wheeled,
     "pack_animal": pack_animal,
+    "herzog_vehicle": herzog_vehicle,
 }
 
 COST_FUNCTION_LABELS = [
@@ -234,6 +278,11 @@ COST_FUNCTION_LABELS = [
     "Pandolf (energy, load-aware)",
     "Wheeled (cart, critical slope — experimental)",
     "Pack animal (critical slope — experimental)",
+    "Herzog vehicle (symmetric critical slope)",
 ]
+
+# Registered functions that are symmetric in slope by design (cost depends on
+# |slope| only). Everything else is anisotropic; see CLAUDE.md constraint 3.
+SYMMETRIC_COST_FUNCTIONS = frozenset({"herzog_vehicle"})
 
 COST_FUNCTION_KEYS = list(COST_FUNCTIONS.keys())

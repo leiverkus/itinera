@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
 """Geo-grid regularity and alignment checks (pure, no GDAL)."""
 
+import numpy as np
 import pytest
 
 from core.grid_align import (
     check_regular_geotransform, assert_regular_geotransform,
-    check_grids_aligned, assert_grids_aligned, xy_to_rowcol,
+    check_grids_aligned, assert_grids_aligned, xy_to_rowcol, check_cellsize,
 )
 
 # A north-up, unrotated, 10 m square-pixel geotransform.
@@ -94,3 +95,56 @@ def test_assert_grids_aligned_message_includes_label():
     with pytest.raises(ValueError, match="Barrier/multiplier raster"):
         assert_grids_aligned(GT, (100, 120), coarse, (100, 120),
                              "Barrier/multiplier raster")
+
+
+# --- cell-size plausibility (degree grids read as metres) -------------------
+
+def test_check_cellsize_metric_is_silent():
+    assert check_cellsize(30.0) == ""
+    assert check_cellsize(1.0) == ""
+
+
+def test_check_cellsize_flags_degree_grid():
+    # 1 arc-second, the Via Egnatia failure case (EPSG:4326 DEM).
+    msg = check_cellsize(1.0 / 3600.0)
+    assert "degrees" in msg and "Reproject" in msg
+
+
+def test_check_cellsize_sub_metre_is_soft_warning():
+    msg = check_cellsize(0.5)
+    assert msg and "degrees" not in msg and "sub-metre" in msg
+
+
+@pytest.mark.parametrize("bad", [0.0, -10.0, float("nan"), float("inf"), "x"])
+def test_check_cellsize_rejects_non_positive(bad):
+    with pytest.raises(ValueError):
+        check_cellsize(bad)
+
+
+def test_build_conductance_warns_on_degree_cellsize(slope_dem):
+    from core.conductance import build_conductance, build_conductance_friction
+    from core.cost_functions import tobler
+
+    with pytest.warns(UserWarning, match="degrees"):
+        build_conductance(slope_dem, 1.0 / 3600.0, tobler)
+    with pytest.warns(UserWarning, match="degrees"):
+        build_conductance_friction(np.ones_like(slope_dem), 1.0 / 3600.0)
+
+
+def test_build_conductance_metric_cellsize_no_warning(slope_dem, cellsize):
+    import warnings
+
+    from core.conductance import build_conductance
+    from core.cost_functions import tobler
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        build_conductance(slope_dem, cellsize, tobler)
+
+
+def test_build_conductance_rejects_zero_cellsize(slope_dem):
+    from core.conductance import build_conductance
+    from core.cost_functions import tobler
+
+    with pytest.raises(ValueError):
+        build_conductance(slope_dem, 0.0, tobler)

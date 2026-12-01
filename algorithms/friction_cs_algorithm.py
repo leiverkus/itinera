@@ -7,11 +7,12 @@ from qgis.core import (
     QgsProcessingParameterRasterDestination, QgsProcessing,
 )
 
-from ..core.raster_io import RasterGrid
 from ..core.conductance import build_conductance_friction
 from ..core.lcp import accumulated_cost
 from ..core import cost_functions as cf
-from ._raster_params import load_aligned_raster, warn_if_large
+from ._raster_params import (
+    load_aligned_raster, load_metric_grid, warn_if_large,
+)
 from ._points import make_transform, source_to_nodes
 from ._cost_params import add_cost_params, read_cost_params
 
@@ -57,7 +58,9 @@ class FrictionCostSurfaceAlgorithm(QgsProcessingAlgorithm):
         out_path = self.parameterAsOutputLayer(parameters, self.OUTPUT, context)
 
         feedback.pushInfo("Loading friction raster …")
-        grid = RasterGrid.from_path(fric_layer.source())
+        grid = load_metric_grid(
+            fric_layer, feedback.pushWarning, "Friction raster",
+            elevation=False)
 
         dem_array = None
         cost_fn = None

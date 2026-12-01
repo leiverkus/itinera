@@ -58,6 +58,13 @@ explicit instruction to do so.
    convenience. When growing a surface *towards* a destination (corridors),
    use the **transposed** matrix (`matrix.transpose().tocsr()`), not the
    original — see `core/corridor.py`.
+   **One deliberate exception:** `herzog_vehicle` (Herzog 2014) depends on
+   |slope| only, so the matrix it yields comes out symmetric. That is not a
+   symmetrisation — the matrix is still built edge by edge in both
+   directions; the vehicle model simply has no preferred direction. Such
+   functions must be listed in `cost_functions.SYMMETRIC_COST_FUNCTIONS`,
+   which the tests exempt from `test_is_directional` and check for symmetry
+   instead. Do not add to that set without an explicit, cited reason.
 
 4. **No duplicated path logic.** Processing algorithms and the interactive map
    tool both call the same `core/` functions. If you add a computation, add it

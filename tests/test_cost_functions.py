@@ -36,7 +36,20 @@ def test_costs_finite_and_positive(key, fn):
     assert np.all(cost > 0.0), key
 
 
-@pytest.mark.parametrize("key,fn", ALL_FUNCS)
+# Registered functions that are symmetric by design (cost depends on |slope|
+# only) — the explicit, documented exception to the anisotropy invariant.
+SYMMETRIC = set(cf.SYMMETRIC_COST_FUNCTIONS)
+DIRECTIONAL_FUNCS = [(k, f) for k, f in ALL_FUNCS if k not in SYMMETRIC]
+SYMMETRIC_FUNCS = [(k, f) for k, f in ALL_FUNCS if k in SYMMETRIC]
+
+
+def test_symmetric_exception_list_is_small_and_registered():
+    """Guard against the exception list silently growing or going stale."""
+    assert SYMMETRIC == {"herzog_vehicle"}
+    assert SYMMETRIC <= set(cf.COST_FUNCTIONS)
+
+
+@pytest.mark.parametrize("key,fn", DIRECTIONAL_FUNCS)
 def test_is_directional(key, fn):
     """Anisotropy: traversing a slope up vs down must differ."""
     up = float(fn(np.array([0.3]), DIST)[0])
@@ -44,7 +57,13 @@ def test_is_directional(key, fn):
     assert up != pytest.approx(down), key
 
 
-@pytest.mark.parametrize("key,fn", ALL_FUNCS)
+@pytest.mark.parametrize("key,fn", SYMMETRIC_FUNCS)
+def test_symmetric_functions_are_symmetric(key, fn):
+    s = np.linspace(0.0, 0.5, 11)
+    assert np.allclose(fn(s, DIST), fn(-s, DIST)), key
+
+
+@pytest.mark.parametrize("key,fn", DIRECTIONAL_FUNCS)
 def test_uphill_vs_downhill(key, fn):
     up = float(fn(np.array([0.3]), DIST)[0])
     down = float(fn(np.array([-0.3]), DIST)[0])
@@ -140,3 +159,90 @@ def test_critical_slope_param_flows_through():
     base = cf.wheeled(s, DIST)
     # A tighter critical slope makes the same climb costlier.
     assert cf.wheeled(s, DIST, critical_up=0.04)[0] > base[0]
+
+
+# --- critical-slope thresholds threaded via cost_params (plugin fields) -----
+
+@pytest.mark.parametrize("key", ["wheeled", "pack_animal"])
+def test_critical_slopes_threaded_through_conductance(key, slope_dem, cellsize):
+    """cost_params critical_up/critical_down reach the preset via the builder;
+    an empty dict reproduces the preset exactly (the plugin's 0 = preset)."""
+    from core.conductance import build_conductance
+
+    fn = cf.COST_FUNCTIONS[key]
+    preset, _, _ = build_conductance(slope_dem, cellsize, fn)
+    same, _, _ = build_conductance(slope_dem, cellsize, fn, cost_params={})
+    tight, _, _ = build_conductance(
+        slope_dem, cellsize, fn,
+        cost_params={"critical_up": 0.02, "critical_down": 0.02})
+    assert (preset != same).nnz == 0
+    assert tight.sum() > preset.sum()
+    assert np.all(tight.data > 0) and np.all(np.isfinite(tight.data))
+
+
+@pytest.mark.parametrize("key", ["wheeled", "pack_animal"])
+def test_equal_critical_slopes_give_symmetric_cost(key):
+    """critical_down == critical_up is Herzog's symmetric vehicle form."""
+    fn = cf.COST_FUNCTIONS[key]
+    s = np.linspace(0.0, 0.3, 7)
+    up = fn(s, DIST, critical_up=0.08, critical_down=0.08)
+    down = fn(-s, DIST, critical_up=0.08, critical_down=0.08)
+    assert np.allclose(up, down)
+    # ...and the presets themselves stay unchanged (asymmetric).
+    assert not np.allclose(fn(s, DIST), fn(-s, DIST))
+
+
+# --- Herzog's symmetric vehicle function -------------------------------------
+
+def test_herzog_vehicle_formula():
+    """1 + (|s|/s_crit)^2 per metre (Herzog 2014); flat ground costs distance."""
+    assert cf.herzog_vehicle(np.array([0.0]), DIST)[0] == pytest.approx(DIST)
+    # at the critical slope the cost per metre doubles
+    assert cf.herzog_vehicle(np.array([0.08]), DIST)[0] == pytest.approx(2 * DIST)
+    assert cf.herzog_vehicle(
+        np.array([-0.15]), DIST, critical_slope=0.15)[0] == pytest.approx(2 * DIST)
+
+
+def test_herzog_vehicle_steeper_is_costlier_and_threshold_matters():
+    s = np.array([0.0, 0.05, 0.1, 0.2])
+    c = cf.herzog_vehicle(s, DIST)
+    assert np.all(np.diff(c) > 0)
+    # a laxer threshold makes the same slope cheaper
+    assert np.all(cf.herzog_vehicle(s[1:], DIST, critical_slope=0.15)
+                  < c[1:])
+
+
+def test_herzog_vehicle_equals_wheeled_with_equal_thresholds():
+    s = np.linspace(-0.3, 0.3, 13)
+    assert np.allclose(
+        cf.herzog_vehicle(s, DIST, critical_slope=0.08),
+        cf.wheeled(s, DIST, critical_up=0.08, critical_down=0.08))
+
+
+def test_herzog_vehicle_matrix_symmetric_but_slope_still_matters(
+        slope_dem, flat_dem, cellsize):
+    """Symmetric function -> symmetric matrix (built edge by edge, not
+    symmetrised); costs stay finite/positive, NoData stays isolated, and the
+    corridor transpose contract still holds."""
+    from core.conductance import build_conductance
+    from core.corridor import corridor
+    from core.lcp import least_cost_path
+
+    m, rows, cols = build_conductance(
+        slope_dem, cellsize, cf.herzog_vehicle, neighbours=8)
+    assert abs(m - m.T).max() == pytest.approx(0.0)
+    assert np.all(m.data > 0) and np.all(np.isfinite(m.data))
+    flat, _, _ = build_conductance(
+        flat_dem, cellsize, cf.herzog_vehicle, neighbours=8)
+    assert m.sum() > flat.sum()
+
+    dem = slope_dem.copy()
+    dem[3, 3] = np.nan
+    mn, _, _ = build_conductance(dem, cellsize, cf.herzog_vehicle)
+    node = 3 * cols + 3
+    assert mn[node].nnz == 0 and mn[:, node].nnz == 0
+
+    a, b = 0, rows * cols - 1
+    _, cost = least_cost_path(m, a, b)
+    _, minimum = corridor(m, a, b)
+    assert minimum == pytest.approx(cost)

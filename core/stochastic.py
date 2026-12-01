@@ -233,7 +233,7 @@ def stochastic_lcp(dem, cellsize, cost_fn, origin, destinations, n_iter, rng,
                    cost_fns=None, cost_weights=None, param_jitter=0.0,
                    tol=None, convergence="stabilisation", min_iter=20,
                    check_every=10, patience=2, on_check=None,
-                   return_diagnostics=False):
+                   return_diagnostics=False, path_callback=None):
     """Probabilistic least-cost corridor over N stochastic realisations.
 
     Returns ``(prob, n_cells)`` where ``prob[i]`` is the fraction of the
@@ -272,6 +272,16 @@ def stochastic_lcp(dem, cellsize, cost_fn, origin, destinations, n_iter, rng,
     ``progress`` is a callable(fraction); ``on_check`` a callable(iterations,
     metric, ok) invoked at each convergence check. With ``return_diagnostics``,
     also returns ``diag = {iterations, converged, metric, criterion}``.
+
+    ``path_callback`` — optional callable ``(iteration, dest_pos, nodes, cost,
+    fn_index)`` invoked once per realisation and destination with that
+    realisation's least-cost path: ``iteration`` is 1-based, ``dest_pos`` the
+    position in ``destinations``, ``nodes`` the node list (empty, with cost
+    ``inf``, if no path exists in that realisation) and ``fn_index`` the
+    position of the sampled cost function in ``cost_fns``. Use it to keep the
+    individual paths, e.g. to compute per-realisation statistics (median and
+    spread of a fit-to-reference metric) instead of only the probability map.
+    It does not consume random numbers, so results are unchanged.
     """
     if n_iter < 1:
         raise ValueError("n_iter must be >= 1")
@@ -336,9 +346,11 @@ def stochastic_lcp(dem, cellsize, cost_fn, origin, destinations, n_iter, rng,
             matrix = add_global_stochasticity(matrix, drop_fraction, rng)
 
         on_path = np.zeros(n_cells, dtype=bool)
-        for dest in destinations:
-            nodes, _ = least_cost_path(matrix, origin, dest)
+        for pos, dest in enumerate(destinations):
+            nodes, cost = least_cost_path(matrix, origin, dest)
             on_path[nodes] = True
+            if path_callback is not None:
+                path_callback(k, pos, nodes, cost, idx)
         freq[on_path] += 1.0
 
         if progress:

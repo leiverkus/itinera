@@ -14,6 +14,13 @@ A GDAL geotransform is the 6-tuple
 
 import math
 
+# Cell sizes (in CRS units) below this are reported as implausible for a metric
+# DEM. Sub-metre survey DEMs are legitimate, so this only ever warns.
+MIN_PLAUSIBLE_CELLSIZE = 1.0
+# Below this the cell size almost certainly is in degrees (1 arc-second is
+# ~0.000278, 30 arc-seconds ~0.0083), not metres.
+DEGREE_LIKE_CELLSIZE = 0.01
+
 # Relative tolerance (fraction of a pixel) for comparing origins / pixel sizes.
 _ALIGN_TOL = 1e-6
 # Squareness check is a little more lenient — real DEMs carry rounding noise.
@@ -78,3 +85,36 @@ def assert_grids_aligned(gt_a, shape_a, gt_b, shape_b, what,
         raise ValueError(
             "%s must share the same grid as the DEM (identical extent, "
             "resolution and origin): %s." % (what, reason))
+
+
+def check_cellsize(cellsize, min_plausible=MIN_PLAUSIBLE_CELLSIZE):
+    """Return a warning message if ``cellsize`` is implausible for metres, else "".
+
+    Itinera reads the cell size as metres: slope = dz / (cellsize * step). A DEM
+    whose pixel size is in degrees (a geographic CRS, or a metric CRS merely
+    *assigned* to a degree grid) inflates every slope by roughly 1e5, and the
+    least-cost path then avoids any change in elevation. This check catches
+    that from the number alone, so it also works where no CRS is available
+    (the Python API).
+
+    Raises
+    ------
+    ValueError if ``cellsize`` is not a positive finite number.
+    """
+    try:
+        size = float(cellsize)
+    except (TypeError, ValueError):
+        raise ValueError("cellsize must be a number, got %r" % (cellsize,))
+    if not math.isfinite(size) or size <= 0.0:
+        raise ValueError("cellsize must be positive and finite, got %r"
+                         % (cellsize,))
+    if size < DEGREE_LIKE_CELLSIZE:
+        return ("Cell size %.6g is far below 1 m and looks like degrees, not "
+                "metres. Itinera reads the cell size as metres, so slopes "
+                "would be inflated by orders of magnitude. Reproject the DEM "
+                "to a projected CRS in metres (e.g. UTM) first." % size)
+    if size < min_plausible:
+        return ("Cell size %.6g is below %g m. This is fine for a sub-metre "
+                "survey DEM; if the CRS is not in metres, reproject the DEM "
+                "to a projected CRS in metres first." % (size, min_plausible))
+    return ""

@@ -10,8 +10,12 @@ NoData cells are excluded: any edge touching a masked cell is dropped, so they
 become unreachable rather than infinitely cheap.
 """
 
+import warnings
+
 import numpy as np
 from scipy.sparse import csr_matrix
+
+from .grid_align import check_cellsize
 
 
 # Neighbour offset sets. 16/32 use knight-style moves to reduce the
@@ -25,6 +29,17 @@ _OFFSETS = {
          (-2, -1), (-2, 1), (2, -1), (2, 1),
          (-1, -2), (-1, 2), (1, -2), (1, 2)],
 }
+
+
+def _validate_cellsize(cellsize):
+    """Raise on a non-positive cell size; warn when it looks like degrees.
+
+    Emits a ``UserWarning`` (see ``grid_align.check_cellsize``) rather than
+    failing, because sub-metre survey DEMs are legitimate.
+    """
+    msg = check_cellsize(cellsize)
+    if msg:
+        warnings.warn(msg, UserWarning, stacklevel=3)
 
 
 def _edge_blocks(rows, cols, cellsize, neighbours):
@@ -73,6 +88,7 @@ def build_conductance(dem, cellsize, cost_fn, neighbours=8, nodata_mask=None,
         ``cost_fn`` (e.g. Pandolf's ``mass``/``load``/``terrain``). Functions
         that do not use them ignore the dict (they accept ``**_``).
     """
+    _validate_cellsize(cellsize)
     rows, cols = dem.shape
     n = rows * cols
     cost_kwargs = cost_params or {}
@@ -146,6 +162,7 @@ def build_conductance_friction(friction, cellsize, neighbours=8,
     -------
     (matrix, n_rows, n_cols)
     """
+    _validate_cellsize(cellsize)
     rows, cols = friction.shape
     n = rows * cols
     cost_kwargs = cost_params or {}

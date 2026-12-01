@@ -8,8 +8,8 @@ from qgis.core import (
 )
 import numpy as np
 
-from ..core.raster_io import RasterGrid
 from ..core.stochastic import add_dem_error
+from ._raster_params import load_metric_grid
 
 
 class DemErrorAlgorithm(QgsProcessingAlgorithm):
@@ -63,7 +63,7 @@ class DemErrorAlgorithm(QgsProcessingAlgorithm):
             parameters, self.SEED, context)
         rng = np.random.default_rng(seed)
 
-        grid = RasterGrid.from_path(dem_layer.source())
+        grid = load_metric_grid(dem_layer, feedback.pushWarning)
         feedback.pushInfo(
             "Simulating a %s error field (RMSE %.3g m, range %.3g m) …"
             % (model, rmse, autocorr))

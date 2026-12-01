@@ -83,7 +83,28 @@ these are in [`references.bib`](references.bib).
   pack animal (~25 %); no hard cut-off, so steep ground is quadratically (softly)
   impassable. Note Herzog's own vehicle function is *symmetric*, and the
   literature stresses the *absence* of validated pack-animal functions — set the
-  thresholds to your own evidence and treat results as exploratory.
+  thresholds to your own evidence and treat results as exploratory. Herzog, I.
+  (2014), sect. 5.1.4, gives the vehicle function as `1 + (s/š)²` with
+  š = 8–15 %, "symmetric and therefore only appropriate if bi-directional
+  routes are considered"; Parcero-Oubiña et al. (2019, 2023) use symmetric
+  vehicle costs as well. The differing up/downhill thresholds of the Itinera
+  presets make paths **direction-dependent** (A→B ≠ B→A).
+  Parcero-Oubiña, C., Güimil-Fariña, A., Fonte, J. & Costa-García, J. M.
+  (2019). Footprints and Cartwheels on a Pixel Road: On the Applicability of
+  GIS for the Modelling of Ancient (Roman) Routes. In: Verhagen, P., Joyce, J.
+  & Groenhuijzen, M. R. (eds.), *Finding the Limits of the Limes*. Springer,
+  291–311. doi:10.1007/978-3-030-04576-0_14.
+  Parcero-Oubiña, C., Smart, C. & Fonte, J. (2023). Remote Sensing and GIS
+  Modelling of Roman Roads in South West Britain. *Journal of Computer
+  Applications in Archaeology* 6(1): 62–78. doi:10.5334/jcaa.109.
+
+- **Herzog vehicle** (`herzog_vehicle`)
+  Herzog, I. (2014), as above, sect. 5.1.4 — critical-slope function for
+  wheeled vehicles, `cost/m = 1 + (|s|/š)²` with š = 8–15 % (default 8 %).
+  Symmetric in slope by design, hence only appropriate for routes used in both
+  directions; the one registered cost function exempt from the anisotropy
+  invariant. Applied to Roman roads by Parcero-Oubiña et al. (2019, 2023), as
+  above.
 
 - **Accessibility / cost catchment** (`accessibility`)
   Verhagen et al. (2019), as above — "movement potential" surfaces (Llobera's

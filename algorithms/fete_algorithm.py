@@ -19,11 +19,12 @@ else:
     from qgis.PyQt.QtCore import QVariant
     _FIELD_INT, _FIELD_DOUBLE = QVariant.Int, QVariant.Double
 
-from ..core.raster_io import RasterGrid
 from ..core.conductance import build_conductance
 from ..core.fete import fete
 from ..core import cost_functions as cf
-from ._raster_params import load_aligned_raster, warn_if_large
+from ._raster_params import (
+    load_aligned_raster, load_metric_grid, warn_if_large,
+)
 from ._points import make_transform, source_to_nodes
 from ._cost_params import add_cost_params, read_cost_params
 
@@ -70,7 +71,7 @@ class FeteAlgorithm(QgsProcessingAlgorithm):
             self.parameterAsEnum(parameters, self.NEIGHBOURS, context)]
         out_path = self.parameterAsOutputLayer(parameters, self.OUTPUT, context)
 
-        grid = RasterGrid.from_path(dem_layer.source())
+        grid = load_metric_grid(dem_layer, feedback.pushWarning)
         cost_fn = cf.COST_FUNCTIONS[cf.COST_FUNCTION_KEYS[fn_idx]]
         cost_params = read_cost_params(self, parameters, context)
         multiplier = load_aligned_raster(

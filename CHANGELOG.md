@@ -7,6 +7,97 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Guard against degree-based DEMs.** A DEM in a geographic CRS (e.g.
+  EPSG:4326) used to run without warning: the pixel size (~0.0003°) was read as
+  metres, every slope was inflated by ~1e5, and the path avoided any change in
+  elevation (reported from a Via Egnatia model, where it crossed sea and lakes).
+  - All Processing algorithms that read a DEM or friction raster as metric, and
+    the interactive map tool, now **stop with an error** if that raster is in a
+    geographic CRS, and warn if its projected CRS is not in metres or it has no
+    CRS (shared helper `algorithms/_raster_params.py::load_metric_grid`).
+    *Resample DEM (block mean)* is a preparation step and is not blocked.
+  - New `core/grid_align.py::check_cellsize` (exported as
+    `itinera.check_cellsize`, with `MIN_PLAUSIBLE_CELLSIZE`) flags a cell size
+    below 1 m, and calls one below 0.01 "degree-like". This also catches a
+    metric CRS merely *assigned* to a degree grid. The plugin reports it as a
+    warning; `build_conductance` and `build_conductance_friction` emit a
+    `UserWarning` and now raise `ValueError` for a non-positive or non-finite
+    cell size.
+- **Critical slopes of Wheeled / Pack animal settable in the plugin.** Two new
+  advanced parameters on every algorithm that builds a cost surface, *Critical
+  uphill slope [%]* and *Critical downhill slope [%]*, forwarded as
+  `critical_up` / `critical_down` via `cost_params`. The default 0 keeps each
+  preset (8/15 %, 25/30 %), so existing models and results are unchanged; both
+  presets read the same pair. Equal values give Herzog's symmetric vehicle
+  form; batch mode allows sensitivity series. The stochastic run's *parameter
+  jitter* also perturbs the thresholds when they are set.
+
+- **`herzog_vehicle` cost function** (*Herzog vehicle (symmetric critical
+  slope)*, appended to the registry — existing enum indices unchanged):
+  Herzog's (2014) vehicle function `cost/m = 1 + (|s|/š)²`, default š = 8 %
+  (literature range 8–15 %), settable in the plugin via the new advanced field
+  *Critical slope š [%]* (0 = preset). It is **symmetric by design** — the
+  first registered function that is — and listed in the new
+  `cost_functions.SYMMETRIC_COST_FUNCTIONS`; the anisotropy tests exempt it
+  and check its symmetry instead (CLAUDE.md constraint 3 documents the
+  exception). In a Via Egnatia model it was the best-supported vehicle
+  variant at š = 8 % and broke down at š = 15 %, so test the threshold. Note
+  that *Sensitivity analysis* selects all cost functions by default, so it now
+  includes this one.
+
+- **Least-cost path: points in impassable cells are named and can be moved.**
+  Previously a station on NoData or a barrier cell only produced "No path to
+  destination 0". The algorithm now reports which point lies in an impassable
+  cell (and stops with a clear error for the origin). The new option *Move
+  points in impassable cells to the nearest passable cell* (off by default)
+  snaps such points, logs each move, and writes it to the new output fields
+  `origin_shift_m` / `dest_shift_m`; an advanced *Maximum move distance [m]*
+  caps the move. Backed by the new `core/snap.py`: `passable_nodes(matrix)`
+  (a node with both an outgoing and an incoming edge) and
+  `snap_to_passable(passable, n_cols, nodes, max_distance=None)` (Euclidean
+  nearest passable cell via `scipy.ndimage.distance_transform_edt`), both
+  exported from `itinera`.
+
+- **Stochastic least-cost path: individual paths per realisation.** New
+  optional output *Individual paths per realisation* (line layer: `iteration`,
+  `dest_id`, `cost`, `cost_fn`), so per-realisation statistics (median and
+  spread of a fit-to-reference metric) can be computed, not only the
+  probability map. Backed by a new `path_callback` argument of
+  `core.stochastic.stochastic_lcp`, called once per realisation and
+  destination; it consumes no random numbers, so results are unchanged.
+- **DEM elevation plausibility.** New `core/dem_checks.py::check_elevation_range`
+  (exported as `itinera.check_elevation_range`) flags elevations outside
+  −500…9000 m (wrong vertical units or scale), an all-NoData DEM and a flat
+  DEM. The plugin warns on these, and when the DEM band carries a scale
+  factor / offset, which Itinera does not apply (`RasterGrid` now records
+  `scale` / `offset`). Prompted by GEDTM30 v1.2, whose metres carry a 0.1
+  scale factor in the metadata.
+
+### Changed
+
+- **Stochastic least-cost path warns when several cost functions are
+  selected.** Tobler is preselected; ticking another function without
+  unticking it silently mixed both models. The log now lists the selected
+  functions and says they are sampled per iteration; the parameter label
+  reads *Cost function(s) to sample (several = mixed, one per iteration)*.
+  The default stays Tobler, so existing models and scripts run unchanged.
+
+### Documentation
+
+- **Direction dependence made explicit.** With anisotropic cost functions the
+  least-cost path from A to B can take a different course than from B to A —
+  strongest for the *Wheeled* (8 % up / 15 % down) and *Pack animal* presets.
+  In a Via Egnatia model the share of the path near the reference route was
+  68 % east→west but 59 % west→east. Stated in the `wheeled` / `pack_animal`
+  docstrings, the help text of *Least-cost path*, *Stochastic least-cost path*
+  and *Least-cost corridor*, and the MANUAL (§2 *Anisotropy*, cost-function
+  table, *Least-cost path*). The `wheeled` docstring and REFERENCES now cite
+  Herzog's symmetric vehicle function (2014, š = 8–15 %) and Parcero-Oubiña et
+  al. (2019, 2023), and note that `critical_down = critical_up` gives the
+  symmetric form. `wheeled` itself is unchanged.
+
 ## [0.14.2] - 2026-06-18
 
 ### Changed

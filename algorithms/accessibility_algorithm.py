@@ -8,11 +8,12 @@ from qgis.core import (
     QgsProcessing,
 )
 
-from ..core.raster_io import RasterGrid
 from ..core.conductance import build_conductance
 from ..core.accessibility import accessibility
 from ..core import cost_functions as cf
-from ._raster_params import load_aligned_raster, warn_if_large
+from ._raster_params import (
+    load_aligned_raster, load_metric_grid, warn_if_large,
+)
 from ._points import make_transform, source_to_nodes
 from ._cost_params import add_cost_params, read_cost_params
 
@@ -79,7 +80,7 @@ class AccessibilityAlgorithm(QgsProcessingAlgorithm):
         bands_path = self.parameterAsOutputLayer(
             parameters, self.BANDS, context)
 
-        grid = RasterGrid.from_path(dem_layer.source())
+        grid = load_metric_grid(dem_layer, feedback.pushWarning)
         cost_fn = cf.COST_FUNCTIONS[cf.COST_FUNCTION_KEYS[fn_idx]]
         cost_params = read_cost_params(self, parameters, context)
         multiplier = load_aligned_raster(

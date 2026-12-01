@@ -31,12 +31,13 @@ else:
 
 import numpy as np
 
-from ..core.raster_io import RasterGrid
 from ..core.conductance import build_conductance
 from ..core.lcp import least_cost_path
 from ..core.validation import mean_pairwise_overlap
 from ..core import cost_functions as cf
-from ._raster_params import load_aligned_raster, warn_if_large
+from ._raster_params import (
+    load_aligned_raster, load_metric_grid, warn_if_large,
+)
 from ._points import make_transform, source_to_nodes
 from ._cost_params import add_cost_params, read_cost_params
 
@@ -103,7 +104,7 @@ class SensitivityAnalysisAlgorithm(QgsProcessingAlgorithm):
         if not nb_idxs:
             raise ValueError("Select at least one connectivity.")
 
-        grid = RasterGrid.from_path(dem_layer.source())
+        grid = load_metric_grid(dem_layer, feedback.pushWarning)
         cost_params = read_cost_params(self, parameters, context)
         multiplier = load_aligned_raster(
             self.parameterAsRasterLayer(parameters, self.MULTIPLIER, context),

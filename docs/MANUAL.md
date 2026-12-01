@@ -49,7 +49,15 @@ Literature for every method is in [REFERENCES.md](REFERENCES.md) /
   so the cost matrix is **asymmetric** — `cost(A→B) ≠ cost(B→A)`. This is the
   central difference from isotropic raster cost-distance tools.
 
-- **Cost functions.** Each maps `(slope, distance) → cost` (eight available):
+  A consequence: **results depend on the direction of travel.** The least-cost
+  path from A to B can take a different course than the path from B to A, and
+  likewise for corridors and stochastic runs. This is strongest with the
+  *Wheeled* and *Pack animal* presets, whose uphill and downhill thresholds
+  differ (8 % / 15 % for the cart). For routes used in both directions (most
+  roads), compute both directions — swap origin and destination — and report
+  the difference rather than a single path.
+
+- **Cost functions.** Each maps `(slope, distance) → cost` (eleven available):
   | Key | Reference | Cost type | Direction |
   |---|---|---|---|
   | Tobler / Tobler off-path | Tobler 1993 | travel time | uphill costlier; max speed on gentle downhill |
@@ -59,17 +67,36 @@ Literature for every method is in [REFERENCES.md](REFERENCES.md) /
   | Irmischer & Clarke | Irmischer & Clarke 2018 | travel time | GPS-calibrated; uphill costlier |
   | Minetti | Minetti et al. 2002 | metabolic energy | uphill costlier; minimum on gentle downhill |
   | Pandolf | Pandolf 1977 + Santee 2001 | metabolic energy | load-aware; **descent** costlier on steep grades |
-  | Wheeled (cart) | *experimental heuristic* (concept: Herzog 2013; Verhagen 2019) | critical slope | uphill costlier; ~8 % critical up (illustrative default) |
+  | Wheeled (cart) | *experimental heuristic* (concept: Herzog 2013; Verhagen 2019) | critical slope | uphill costlier; 8 % up / 15 % down (illustrative defaults) — **direction-dependent** |
   | Pack animal | *experimental heuristic* (no validated function exists) | critical slope | uphill costlier; ~25 % critical up (illustrative default) |
+  | Herzog vehicle | Herzog 2014 (sect. 5.1.4) | critical slope | **symmetric** by design: `1 + (abs(s)/š)²`, š = 8 % default (range 8–15 %) |
 
   **Wheeled** and **Pack animal** are anisotropic *critical-slope* presets:
   cost rises quadratically with grade (uphill limit tighter than downhill), so a
   cart avoids steep ground far more strongly than a pack animal or a pedestrian.
+  The thresholds are illustrative, not calibrated. Herzog (2014) gives the
+  vehicle function as **symmetric**, `1 + (s/š)²` with š = 8–15 %; no evidence
+  was found for a milder downhill threshold. In the Python API you get that form
+  with `critical_down = critical_up`, or directly with the **Herzog vehicle**
+  function, which is symmetric by design (the only registered function that
+  is): cost(A→B) = cost(B→A), so the path does not depend on the direction of
+  travel. Its critical slope š is decisive — in a Via Egnatia model š = 8 %
+  kept 62 % of the path within 1 km of the reference route, š = 15 % only
+  40 % — so test the range 8–15 % rather than trusting one value.
 
   **Pandolf** additionally takes a body mass, carried load and terrain factor.
   These appear as *advanced* parameters on every algorithm that builds a cost
   surface (collapsed unless Pandolf is selected); other cost functions ignore
   them.
+
+  **Critical slopes** for *Wheeled* and *Pack animal* are advanced parameters
+  too: *Critical uphill slope [%]* and *Critical downhill slope [%]*. The
+  default 0 keeps each preset (Wheeled 8 / 15 %, Pack animal 25 / 30 %); any
+  value > 0 replaces it. Both presets read the same two fields. Setting both
+  to the same value (e.g. 8 / 8) gives Herzog's symmetric vehicle form, which
+  removes the direction dependence. The fields can be set per row in batch
+  mode, e.g. for a sensitivity series 6/12, 8/15, 10/20, 12/25 %. The *Herzog
+  vehicle* function has its own field, *Critical slope š [%]* (0 = 8 %).
 
 - **Neighbourhood.** Each cell connects to its 4, 8 or 16 neighbours. More
   neighbours reduce the "grid metric distortion" of paths (fewer forced 45°
@@ -84,11 +111,29 @@ Literature for every method is in [REFERENCES.md](REFERENCES.md) /
 
 - **Projected CRS in metres** (e.g. EPSG:32637 UTM 37N, EPSG:28191 Palestine
   1923). Slope (`Δz / horizontal distance`) and Tobler speed are only meaningful
-  in metric units. Geographic (degree) CRSs are **not** supported.
+  in metric units. Geographic (degree) CRSs are **not** supported: the
+  algorithms and the map tool stop with an error if the DEM (or friction
+  raster) is in a geographic CRS such as EPSG:4326, and warn if a projected CRS
+  is not in metres. Reproject first (*Raster ▸ Projections ▸ Warp*, e.g. to the
+  local UTM zone).
+- **Cell size is read as metres.** A cell size below 1 m triggers a warning;
+  below 0.01 it almost certainly is in degrees (1″ ≈ 0.000278). This also
+  catches a metric CRS that was only *assigned* to a degree grid without
+  reprojecting. Sub-metre survey DEMs are fine — ignore the warning then. In
+  the Python API, `build_conductance` emits a `UserWarning` for such cell
+  sizes; `itinera.check_cellsize(cellsize)` runs the same check directly.
 - **DEM**: single-band elevation raster, north-up, unrotated, **square pixels**.
   Rotated or non-square rasters are rejected with a clear error.
 - **NoData** becomes unreachable: edges touching a NoData cell are dropped (the
   cell has infinite cost, never zero).
+- **Elevations are read as metres, raw.** Itinera warns when elevations lie
+  outside the terrestrial range (−500 to 9000 m; e.g. a DEM in centimetres) and
+  when the raster carries a *scale factor / offset* in its metadata — Itinera
+  does **not** apply it. Know your product: GEDTM30 v1.2, for example, stores
+  Float32 metres yet carries a scale factor of 0.1; applying it during data
+  preparation makes every height ten times too small, and that error stays
+  within the plausible range, so no check can catch it once the factor has
+  been baked into a new file. Python API: `itinera.check_elevation_range(dem)`.
 - **Point/line layers** may be in a different CRS than the DEM — Itinera
   reprojects them into the DEM CRS automatically. Optional rasters
   (barrier/friction) must share the DEM's CRS *and* grid (extent, resolution,
@@ -158,7 +203,22 @@ run from the Toolbox, the graphical modeller, the Python console, or
 - **Purpose**: the cheapest route from one origin to one or more destinations.
 - **Inputs**: DEM; origin point; destination point(s); cost function;
   neighbourhood; optional barrier/multiplier raster.
-- **Output**: line layer, one feature per destination, with accumulated `cost`.
+- **Output**: line layer, one feature per destination, with accumulated `cost`
+  and the distance each end point was moved (`origin_shift_m`,
+  `dest_shift_m`; 0 if not moved).
+- **Points in impassable cells**: a station on a NoData pixel or a barrier
+  cell (multiplier ≤ 0, e.g. a masked lake or river band) has no edges, so no
+  path can start or end there. The log now names such a point and its cell.
+  Tick **Move points in impassable cells to the nearest passable cell** to
+  snap it to the nearest cell that has edges in both directions; the move is
+  logged and stored per path. *Maximum move distance [m]* (advanced, 0 =
+  unlimited) keeps a badly placed point from being moved far. The nearest
+  passable cell may still be cut off from the network (an island); the path
+  search then reports no path as before. Python API:
+  `itinera.passable_nodes(matrix)` and `itinera.snap_to_passable(...)`.
+- **Direction**: the path is computed from origin to destination. With
+  anisotropic cost functions the reverse run can follow a different course —
+  swap the two point layers to compare (see *Anisotropy* in §2).
 
 ### Stochastic least-cost path (probabilistic corridor)
 - **Purpose**: propagate **uncertainty** into the result (Lewis 2021). Runs N
@@ -169,10 +229,21 @@ run from the Toolbox, the graphical modeller, the Python console, or
   range** (m); **DEM error model** + **nugget**; **edge-drop fraction** (0–1);
   **seed**.
 - **Output**: probability raster in **[0, 1]** (a probabilistic corridor).
+  Optionally, **Individual paths per realisation**: a line layer with one
+  feature per realisation and destination (`iteration`, `dest_id` = position
+  among the destinations inside the DEM, `cost` in the units of the sampled
+  function, `cost_fn`). Use it for per-realisation statistics — e.g. median and
+  5–95 % range of a fit to a reference route — which the probability map alone
+  cannot give. With many iterations this layer gets large.
+- **Several cost functions = a mixture.** *Tobler* is preselected. If you tick
+  another function without unticking Tobler, each iteration samples one of the
+  two and the corridor mixes both models — a broad, noisy band. That is
+  intended for cost-model uncertainty, and the log now warns whenever more
+  than one function is selected; untick Tobler if you meant a single model.
 - **Cost-model uncertainty** (Herzog 2022 — no universal best model): select
   **several** cost functions and each iteration samples one (uniformly or by the
   given weights); set a **parameter jitter** (±fraction) to perturb the Pandolf
-  mass/load/terrain each iteration. The corridor then integrates *which-function*
+  mass/load/terrain — and the critical slopes, if set — each iteration. The corridor then integrates *which-function*
   and *which-parameters* uncertainty alongside the DEM error.
 - **Notes**: set RMSE > 0 to model DEM error. The **error model** is a variogram
   Gaussian random field — *Exponential* (default), *Spherical* or *Gaussian* —
@@ -366,8 +437,14 @@ clip to the study area.
 | "… is outside the DEM extent" | The point falls off the DEM. Check it really lies over the DEM (CRS is handled automatically). |
 | Point seems snapped to the DEM edge | Fixed in v0.2.2 — update if older. |
 | QGIS runs out of memory / very slow | DEM too large: clip or *Resample DEM (block mean)*; reduce neighbourhood to 8 or 4. |
+| "… lies in an impassable cell (row …, col …)" | The point is on NoData or a barrier cell. Move it, or enable *Move points in impassable cells to the nearest passable cell* (Least-cost path). |
+| "Elevations range from … outside the terrestrial range" | Wrong vertical units (cm, dm, feet) or a wrongly applied scale/offset. Fix the DEM's units. |
+| "… carries a scale factor … does NOT apply it" | Check whether the raw values or the scaled values are metres for your product (GEDTM30 v1.2: raw values are metres). |
+| Stochastic corridor broad and noisy | Several cost functions selected — Tobler is preselected and stays in the mix unless unticked (see the log warning). |
 | Path hugs a NoData hole | NoData is impassable by design; fill or interpolate the DEM if that's not intended. |
-| Geographic-CRS results look wrong | Use a projected CRS in metres; degrees are not supported. |
+| "… is in a geographic CRS (… degrees)" | The DEM is in degrees (e.g. EPSG:4326). Reproject it to a projected CRS in metres (e.g. UTM) with *Warp*. |
+| "Cell size … looks like degrees, not metres" | The pixel size is in degrees although the CRS says metres (CRS assigned, not reprojected). Reproject the original DEM with *Warp*. |
+| Path avoids all relief, crosses sea or lakes | Typical of a degree grid read as metres (slopes ~1e5 too steep). Check CRS and cell size as above. |
 
 ---
 

@@ -5,6 +5,7 @@ from qgis.core import (
     QgsProcessingAlgorithm, QgsProcessingParameterRasterLayer,
     QgsProcessingParameterFeatureSource, QgsProcessingParameterEnum,
     QgsProcessingParameterFeatureSink, QgsProcessing, QgsFeatureRequest,
+    QgsProcessingParameterBoolean, QgsProcessingParameterNumber,
     QgsFeature, QgsFields, QgsField, QgsGeometry, QgsPointXY, QgsWkbTypes,
 )
 from qgis.PyQt.QtCore import QT_VERSION
@@ -18,11 +19,13 @@ else:
     from qgis.PyQt.QtCore import QVariant
     _FIELD_INT, _FIELD_DOUBLE = QVariant.Int, QVariant.Double
 
-from ..core.raster_io import RasterGrid
 from ..core.conductance import build_conductance
 from ..core.lcp import least_cost_path
+from ..core.snap import passable_nodes, snap_to_passable
 from ..core import cost_functions as cf
-from ._raster_params import load_aligned_raster, warn_if_large
+from ._raster_params import (
+    load_aligned_raster, load_metric_grid, warn_if_large,
+)
 from ._points import make_transform, feature_xy, source_to_nodes
 from ._cost_params import add_cost_params, read_cost_params
 
@@ -34,6 +37,8 @@ class LcpAlgorithm(QgsProcessingAlgorithm):
     COST_FN = "COST_FN"
     NEIGHBOURS = "NEIGHBOURS"
     MULTIPLIER = "MULTIPLIER"
+    SNAP = "SNAP"
+    MAX_SNAP = "MAX_SNAP"
     OUTPUT = "OUTPUT"
 
     _NEIGHBOUR_VALS = [4, 8, 16]
@@ -56,6 +61,18 @@ class LcpAlgorithm(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterRasterLayer(
             self.MULTIPLIER, "Barrier / multiplier raster (optional)",
             optional=True))
+        self.addParameter(QgsProcessingParameterBoolean(
+            self.SNAP,
+            "Move points in impassable cells to the nearest passable cell",
+            defaultValue=False))
+        max_snap = QgsProcessingParameterNumber(
+            self.MAX_SNAP,
+            "Maximum move distance [m] (0 = unlimited)",
+            type=QgsProcessingParameterNumber.Double,
+            defaultValue=0.0, minValue=0.0)
+        max_snap.setFlags(
+            max_snap.flags() | QgsProcessingParameterNumber.FlagAdvanced)
+        self.addParameter(max_snap)
         self.addParameter(QgsProcessingParameterFeatureSink(
             self.OUTPUT, "Least-cost path(s)",
             QgsProcessing.TypeVectorLine))
@@ -68,7 +85,7 @@ class LcpAlgorithm(QgsProcessingAlgorithm):
         nb = self._NEIGHBOUR_VALS[
             self.parameterAsEnum(parameters, self.NEIGHBOURS, context)]
 
-        grid = RasterGrid.from_path(dem_layer.source())
+        grid = load_metric_grid(dem_layer, feedback.pushWarning)
         cost_fn = cf.COST_FUNCTIONS[cf.COST_FUNCTION_KEYS[fn_idx]]
         cost_params = read_cost_params(self, parameters, context)
         multiplier = load_aligned_raster(
@@ -90,9 +107,21 @@ class LcpAlgorithm(QgsProcessingAlgorithm):
         if origin_node is None:
             raise ValueError("Origin point is outside the DEM extent.")
 
+        snap = self.parameterAsBoolean(parameters, self.SNAP, context)
+        max_snap_m = self.parameterAsDouble(parameters, self.MAX_SNAP, context)
+        passable = passable_nodes(matrix)
+        resolve = _Resolver(passable, cols, grid.cellsize, snap, max_snap_m)
+
+        origin_node, origin_shift = resolve(origin_node, "Origin point",
+                                            feedback)
+        if origin_node is None:
+            raise ValueError(resolve.last_error)
+
         fields = QgsFields()
         fields.append(QgsField("dest_id", _FIELD_INT))
         fields.append(QgsField("cost", _FIELD_DOUBLE))
+        fields.append(QgsField("origin_shift_m", _FIELD_DOUBLE))
+        fields.append(QgsField("dest_shift_m", _FIELD_DOUBLE))
         (sink, dest_id) = self.parameterAsSink(
             parameters, self.OUTPUT, context, fields,
             QgsWkbTypes.LineString, grid_crs(dem_layer))
@@ -105,7 +134,11 @@ class LcpAlgorithm(QgsProcessingAlgorithm):
             if not grid.in_bounds(r, c):
                 feedback.pushWarning("Destination %d outside DEM – skipped." % i)
                 continue
-            dest_node = r * cols + c
+            dest_node, dest_shift = resolve(
+                r * cols + c, "Destination %d" % i, feedback)
+            if dest_node is None:
+                feedback.pushWarning(resolve.last_error + " Skipped.")
+                continue
 
             path_nodes, total = least_cost_path(matrix, origin_node, dest_node)
             if not path_nodes:
@@ -120,7 +153,8 @@ class LcpAlgorithm(QgsProcessingAlgorithm):
 
             out_feat = QgsFeature(fields)
             out_feat.setGeometry(QgsGeometry.fromPolylineXY(points))
-            out_feat.setAttributes([i, float(total)])
+            out_feat.setAttributes(
+                [i, float(total), origin_shift, dest_shift])
             sink.addFeature(out_feat)
             feedback.setProgress(100 * (i + 1) / max(len(dests), 1))
 
@@ -141,10 +175,57 @@ class LcpAlgorithm(QgsProcessingAlgorithm):
     def shortHelpString(self):
         return ("Computes anisotropic least-cost path(s) from one origin to "
                 "one or more destinations. Output is a line layer with the "
-                "accumulated cost per path.")
+                "accumulated cost per path. Points in impassable cells "
+                "(NoData, barrier <= 0) are named in the log; optionally they "
+                "are moved to the nearest passable cell, and the move is "
+                "stored per path (origin_shift_m, dest_shift_m). "
+                "Anisotropic cost functions make the result direction-dependent: "
+                "the path from A to B can differ from the path from B to A "
+                "(most strongly with the Wheeled and Pack animal presets, whose "
+                "uphill and downhill thresholds differ). Swap origin and "
+                "destination to check.")
 
     def createInstance(self):
         return LcpAlgorithm()
+
+
+class _Resolver:
+    """Check a point's cell is passable; optionally snap it, logging the move.
+
+    Calling it returns ``(node, shift_m)``; ``node`` is None when the point
+    cannot be used, with the reason in ``last_error``.
+    """
+
+    def __init__(self, passable, cols, cellsize, snap, max_snap_m):
+        self.passable = passable
+        self.cols = cols
+        self.cellsize = cellsize
+        self.snap = snap
+        self.max_cells = max_snap_m / cellsize if max_snap_m > 0 else None
+        self.last_error = ""
+
+    def __call__(self, node, label, feedback):
+        if self.passable[node]:
+            return node, 0.0
+        r, c = divmod(node, self.cols)
+        if not self.snap:
+            self.last_error = (
+                "%s lies in an impassable cell (row %d, col %d: NoData or "
+                "barrier). Move it, or enable 'Move points in impassable "
+                "cells to the nearest passable cell'." % (label, r, c))
+            return None, 0.0
+        [(new, shift)] = snap_to_passable(
+            self.passable, self.cols, [node], self.max_cells)
+        shift_m = float(shift) * self.cellsize
+        if new is None:
+            self.last_error = (
+                "%s lies in an impassable cell (row %d, col %d) and no "
+                "passable cell is within the maximum move distance."
+                % (label, r, c))
+            return None, 0.0
+        feedback.pushInfo("%s moved %.1f m to the nearest passable cell."
+                          % (label, shift_m))
+        return new, shift_m
 
 
 def grid_crs(layer):

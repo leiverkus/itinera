@@ -12,11 +12,15 @@ gdal.UseExceptions()
 class RasterGrid:
     """Lightweight wrapper around a single-band DEM."""
 
-    def __init__(self, array, geotransform, projection, nodata):
+    def __init__(self, array, geotransform, projection, nodata,
+                 scale=None, offset=None):
         self.array = array                 # 2D float ndarray, NoData -> nan
         self.gt = geotransform             # GDAL 6-tuple
         self.projection = projection       # WKT
         self.nodata = nodata
+        # Band scale/offset metadata. NOT applied: values are read raw.
+        self.scale = scale
+        self.offset = offset
         self.rows, self.cols = array.shape
 
     @classmethod
@@ -33,7 +37,8 @@ class RasterGrid:
         # Fail loudly on rotated / non-square grids rather than computing wrong
         # row/col indices silently.
         assert_regular_geotransform(gt)
-        grid = cls(arr, gt, ds.GetProjection(), nodata)
+        grid = cls(arr, gt, ds.GetProjection(), nodata,
+                   scale=band.GetScale(), offset=band.GetOffset())
         ds = None
         return grid
 

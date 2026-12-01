@@ -14,6 +14,7 @@ where it needs raster I/O.
 from .cost_functions import (
     tobler, tobler_offpath, herzog, naismith, llobera_sluckin,
     irmischer_clarke, minetti, pandolf, wheeled, pack_animal,
+    herzog_vehicle,
 )
 from .conductance import (
     build_conductance, build_conductance_friction,
@@ -35,7 +36,10 @@ from .grid_align import (
     xy_to_rowcol,
     check_regular_geotransform, assert_regular_geotransform,
     check_grids_aligned, assert_grids_aligned,
+    check_cellsize, MIN_PLAUSIBLE_CELLSIZE,
 )
+from .dem_checks import check_elevation_range
+from .snap import passable_nodes, snap_to_passable
 from .memory import estimate_conductance_bytes, format_bytes
 from .resample import block_reduce_mean
 
@@ -43,6 +47,7 @@ __all__ = [
     # cost functions
     "tobler", "tobler_offpath", "herzog", "naismith", "llobera_sluckin",
     "irmischer_clarke", "minetti", "pandolf", "wheeled", "pack_animal",
+    "herzog_vehicle",
     # conductance
     "build_conductance", "build_conductance_friction",
     "rowcol_to_node", "node_to_rowcol",
@@ -67,6 +72,11 @@ __all__ = [
     "xy_to_rowcol",
     "check_regular_geotransform", "assert_regular_geotransform",
     "check_grids_aligned", "assert_grids_aligned",
+    "check_cellsize", "MIN_PLAUSIBLE_CELLSIZE",
+    # DEM plausibility
+    "check_elevation_range",
+    # snapping points to passable cells
+    "passable_nodes", "snap_to_passable",
     # memory / resample
     "estimate_conductance_bytes", "format_bytes",
     "block_reduce_mean",

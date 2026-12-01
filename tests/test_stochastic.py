@@ -391,3 +391,57 @@ def test_dem_error_spreads_the_corridor(slope_dem, cellsize):
         slope_dem, cellsize, cf.tobler, origin, dest, n_iter=25,
         rng=np.random.default_rng(5), rmse=8.0, autocorr_range=10.0)
     assert (prob > 0).sum() >= len(det_path)
+
+
+# --- per-realisation paths (path_callback) ----------------------------------
+
+def test_path_callback_reproduces_probability_and_leaves_result_unchanged(
+        slope_dem, cellsize):
+    """The individual paths rebuild the probability map exactly, and asking for
+    them does not touch the RNG stream (same result with or without)."""
+    n = slope_dem.shape[1]
+    o, dests = 0, [n * n - 1, n - 1]
+    kw = dict(rmse=2.0, autocorr_range=30.0, drop_fraction=0.05)
+    plain, _ = stochastic_lcp(slope_dem, cellsize, cf.tobler, o, dests, 12,
+                              np.random.default_rng(7), **kw)
+    seen = []
+    prob, n_cells = stochastic_lcp(
+        slope_dem, cellsize, cf.tobler, o, dests, 12,
+        np.random.default_rng(7),
+        path_callback=lambda *a: seen.append(a), **kw)
+    assert np.array_equal(plain, prob)
+    assert len(seen) == 12 * len(dests)
+    assert {(it, pos) for it, pos, *_ in seen} == {
+        (it, pos) for it in range(1, 13) for pos in range(2)}
+
+    freq = np.zeros(n_cells)
+    for it in range(1, 13):
+        on = np.zeros(n_cells, dtype=bool)
+        for i, pos, nodes, cost, fn_idx in seen:
+            if i == it:
+                on[nodes] = True
+                assert nodes[0] == o and nodes[-1] == dests[pos]
+                assert np.isfinite(cost) and cost > 0 and fn_idx == 0
+        freq[on] += 1
+    assert np.allclose(freq / 12, prob)
+
+
+def test_path_callback_reports_sampled_function(cellsize):
+    dem = _hill_dem()
+    n = dem.shape[1]
+    seen = []
+    stochastic_lcp(dem, cellsize, cf.tobler, 0, [n * n - 1], 30,
+                   np.random.default_rng(3), cost_fns=[cf.tobler, cf.herzog],
+                   path_callback=lambda *a: seen.append(a[4]))
+    assert set(seen) == {0, 1}
+
+
+def test_path_callback_stops_with_convergence(slope_dem, cellsize):
+    n = slope_dem.shape[1]
+    seen = []
+    _, _, d = stochastic_lcp(
+        slope_dem, cellsize, cf.tobler, 0, [n * n - 1], 500,
+        np.random.default_rng(0), tol=0.2, convergence="precision",
+        min_iter=20, check_every=10, return_diagnostics=True,
+        path_callback=lambda *a: seen.append(a[0]))
+    assert max(seen) == d["iterations"] == len(seen)

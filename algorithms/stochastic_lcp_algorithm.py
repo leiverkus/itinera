@@ -6,13 +6,29 @@ from qgis.core import (
     QgsProcessingParameterFeatureSource, QgsProcessingParameterEnum,
     QgsProcessingParameterNumber, QgsProcessingParameterRasterDestination,
     QgsProcessingParameterString, QgsProcessing,
+    QgsProcessingParameterFeatureSink, QgsFeature, QgsFields, QgsField,
+    QgsGeometry, QgsPointXY, QgsWkbTypes,
 )
+from qgis.PyQt.QtCore import QT_VERSION
 import numpy as np
 
-from ..core.raster_io import RasterGrid
+# Field types: QGIS 4 / Qt6 dropped QVariant.Int and uses QMetaType; QGIS 3 /
+# Qt5 still expects QVariant. Pick the right one for the running Qt version.
+if QT_VERSION >= 0x060000:
+    from qgis.PyQt.QtCore import QMetaType
+    _FIELD_INT = QMetaType.Type.Int
+    _FIELD_DOUBLE = QMetaType.Type.Double
+    _FIELD_STRING = QMetaType.Type.QString
+else:
+    from qgis.PyQt.QtCore import QVariant
+    _FIELD_INT, _FIELD_DOUBLE = QVariant.Int, QVariant.Double
+    _FIELD_STRING = QVariant.String
+
 from ..core.stochastic import stochastic_lcp
 from ..core import cost_functions as cf
-from ._raster_params import load_aligned_raster, warn_if_large
+from ._raster_params import (
+    load_aligned_raster, load_metric_grid, warn_if_large,
+)
 from ._points import make_transform, source_to_nodes
 from ._cost_params import add_cost_params, read_cost_params
 
@@ -37,6 +53,7 @@ class StochasticLcpAlgorithm(QgsProcessingAlgorithm):
     DROP_FRACTION = "DROP_FRACTION"
     SEED = "SEED"
     OUTPUT = "OUTPUT"
+    PATHS = "PATHS"
 
     _CONV_METHODS = ["stabilisation", "precision"]
 
@@ -54,7 +71,8 @@ class StochasticLcpAlgorithm(QgsProcessingAlgorithm):
             self.DEST, "Destination point(s)",
             [QgsProcessing.TypeVectorPoint]))
         self.addParameter(QgsProcessingParameterEnum(
-            self.COST_FN, "Cost function(s) to sample",
+            self.COST_FN,
+            "Cost function(s) to sample (several = mixed, one per iteration)",
             options=cf.COST_FUNCTION_LABELS, allowMultiple=True,
             defaultValue=[0]))
         self.addParameter(QgsProcessingParameterString(
@@ -63,7 +81,8 @@ class StochasticLcpAlgorithm(QgsProcessingAlgorithm):
             defaultValue="", optional=True))
         self.addParameter(QgsProcessingParameterNumber(
             self.PARAM_JITTER,
-            "Cost-parameter jitter (±fraction; Pandolf mass/load/terrain)",
+            "Cost-parameter jitter (±fraction; Pandolf mass/load/terrain, "
+            "critical slopes if set)",
             type=QgsProcessingParameterNumber.Double,
             defaultValue=0.0, minValue=0.0, maxValue=1.0))
         add_cost_params(self)
@@ -114,6 +133,10 @@ class StochasticLcpAlgorithm(QgsProcessingAlgorithm):
             type=QgsProcessingParameterNumber.Integer, optional=True))
         self.addParameter(QgsProcessingParameterRasterDestination(
             self.OUTPUT, "Traversal probability surface"))
+        self.addParameter(QgsProcessingParameterFeatureSink(
+            self.PATHS, "Individual paths per realisation (optional)",
+            QgsProcessing.TypeVectorLine, optional=True,
+            createByDefault=False))
 
     def processAlgorithm(self, parameters, context, feedback):
         dem_layer = self.parameterAsRasterLayer(parameters, self.DEM, context)
@@ -165,6 +188,16 @@ class StochasticLcpAlgorithm(QgsProcessingAlgorithm):
         seed = None if raw_seed is None else self.parameterAsInt(
             parameters, self.SEED, context)
 
+        if len(fn_idxs) > 1:
+            feedback.pushWarning(
+                "%d cost functions selected (%s): each iteration samples one "
+                "of them%s, so the corridor mixes these models. If you meant "
+                "a single function, deselect the others (the default, "
+                "Tobler, stays selected unless you untick it)."
+                % (len(fn_idxs),
+                   ", ".join(cf.COST_FUNCTION_LABELS[i] for i in fn_idxs),
+                   " by the given weights" if raw_weights else " uniformly"))
+
         if (rmse <= 0 and drop <= 0 and len(cost_fns) == 1
                 and param_jitter <= 0):
             feedback.pushWarning(
@@ -172,7 +205,7 @@ class StochasticLcpAlgorithm(QgsProcessingAlgorithm):
                 "and a single cost function): the result is the deterministic "
                 "least-cost path (probability 1 on it).")
 
-        grid = RasterGrid.from_path(dem_layer.source())
+        grid = load_metric_grid(dem_layer, feedback.pushWarning)
         cost_fn = cost_fns[0]
         cost_params = read_cost_params(self, parameters, context)
         multiplier = load_aligned_raster(
@@ -195,6 +228,27 @@ class StochasticLcpAlgorithm(QgsProcessingAlgorithm):
 
         rng = np.random.default_rng(seed)
         warn_if_large(grid, nb, feedback)
+
+        path_fields = QgsFields()
+        path_fields.append(QgsField("iteration", _FIELD_INT))
+        path_fields.append(QgsField("dest_id", _FIELD_INT))
+        path_fields.append(QgsField("cost", _FIELD_DOUBLE))
+        path_fields.append(QgsField("cost_fn", _FIELD_STRING))
+        (paths_sink, paths_id) = self.parameterAsSink(
+            parameters, self.PATHS, context, path_fields,
+            QgsWkbTypes.LineString, dem_crs)
+        fn_labels = [cf.COST_FUNCTION_LABELS[i] for i in fn_idxs]
+
+        def write_path(iteration, dest_pos, nodes, cost, fn_index):
+            if not nodes:
+                return
+            points = [QgsPointXY(*grid.rowcol_to_xy(*divmod(n, grid.cols)))
+                      for n in nodes]
+            feat = QgsFeature(path_fields)
+            feat.setGeometry(QgsGeometry.fromPolylineXY(points))
+            feat.setAttributes([iteration, dest_pos, float(cost),
+                                fn_labels[fn_index]])
+            paths_sink.addFeature(feat)
 
         def progress(frac):
             feedback.setProgress(100 * frac)
@@ -221,7 +275,8 @@ class StochasticLcpAlgorithm(QgsProcessingAlgorithm):
             cost_fns=cost_fns, cost_weights=cost_weights,
             param_jitter=param_jitter, tol=tol, convergence=convergence,
             min_iter=min_iter, on_check=(on_check if tol else None),
-            return_diagnostics=True)
+            return_diagnostics=True,
+            path_callback=write_path if paths_sink is not None else None)
 
         if diag["converged"]:
             feedback.pushInfo(
@@ -234,7 +289,10 @@ class StochasticLcpAlgorithm(QgsProcessingAlgorithm):
         feedback.setProgress(100)
 
         grid.write_like(out_path, prob.reshape(grid.rows, grid.cols))
-        return {self.OUTPUT: out_path}
+        outputs = {self.OUTPUT: out_path}
+        if paths_sink is not None:
+            outputs[self.PATHS] = paths_id
+        return outputs
 
     def name(self):
         return "stochasticlcp"
@@ -256,7 +314,17 @@ class StochasticLcpAlgorithm(QgsProcessingAlgorithm):
                 "origin to the destination(s). The output is the fraction of "
                 "iterations in which each cell lies on a least-cost path — a "
                 "probabilistic corridor in [0, 1]. Set a seed for reproducible "
-                "runs. Cost scales with the iteration count.")
+                "runs. Cost scales with the iteration count. Optionally also "
+                "outputs every realisation's path as a line layer (iteration, "
+                "dest_id, cost, cost_fn) for per-realisation statistics. If "
+                "several cost functions are selected, each iteration samples "
+                "one, so the corridor mixes them — Tobler is preselected and "
+                "stays in the mix unless deselected. "
+                "Anisotropic cost functions make the result direction-dependent: "
+                "the path from A to B can differ from the path from B to A "
+                "(most strongly with the Wheeled and Pack animal presets, whose "
+                "uphill and downhill thresholds differ). Swap origin and "
+                "destination to check.")
 
     def createInstance(self):
         return StochasticLcpAlgorithm()

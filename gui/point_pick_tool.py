@@ -14,10 +14,10 @@ from qgis.core import (
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import QMessageBox
 
-from ..core.raster_io import RasterGrid
 from ..core.conductance import build_conductance
 from ..core.lcp import least_cost_path
 from ..core import cost_functions as cf
+from ..algorithms._raster_params import load_metric_grid
 
 
 class LcpMapTool(QgsMapToolEmitPoint):
@@ -69,11 +69,16 @@ class LcpMapTool(QgsMapToolEmitPoint):
             return xform.transform(pt)
         return pt
 
+    def _warn(self, msg):
+        self.iface.messageBar().pushWarning("Itinera", msg)
+
     def _ensure_graph(self, dem_layer):
         key = (dem_layer.source(), self.cost_key, self.neighbours)
         if self._built_key == key and self._matrix is not None:
             return
-        self._grid = RasterGrid.from_path(dem_layer.source())
+        # Hard error on a geographic CRS (caught by the caller); softer unit /
+        # cell-size problems go to the message bar.
+        self._grid = load_metric_grid(dem_layer, self._warn)
         cost_fn = cf.COST_FUNCTIONS[self.cost_key]
         self._matrix, _, self._cols = build_conductance(
             self._grid.array, self._grid.cellsize, cost_fn,
