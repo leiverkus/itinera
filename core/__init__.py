@@ -39,6 +39,7 @@ from .grid_align import (
     check_cellsize, MIN_PLAUSIBLE_CELLSIZE,
 )
 from .dem_checks import check_elevation_range
+from .direction import direction_check
 from .snap import passable_nodes, snap_to_passable
 from .memory import estimate_conductance_bytes, format_bytes
 from .resample import block_reduce_mean
@@ -75,6 +76,8 @@ __all__ = [
     "check_cellsize", "MIN_PLAUSIBLE_CELLSIZE",
     # DEM plausibility
     "check_elevation_range",
+    # direction check (forward vs reverse path)
+    "direction_check",
     # snapping points to passable cells
     "passable_nodes", "snap_to_passable",
     # memory / resample

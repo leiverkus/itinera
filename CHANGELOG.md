@@ -67,6 +67,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from the unperturbed DEM and barriers, unusable destinations are skipped
   with a warning, and `dest_id` keeps each destination's original position.
 
+- **Direction check (A→B vs B→A)** — new Processing algorithm (group
+  *Paths*). Computes the least-cost path from A to each B and back, writes
+  both as lines and reports per pair the cost ratio, the share of shared
+  cells, the buffer overlap (`buffer_overlap`, both ways), the maximum
+  separation (symmetric Hausdorff) and the PDI of the reverse against the
+  forward path. Makes the direction dependence of anisotropic cost functions
+  (Wheeled, Pack animal) visible without manual re-runs. Backed by the new
+  `core/direction.py::direction_check` (exported as `itinera.direction_check`),
+  which reuses `least_cost_path` and the validation metrics.
+
 - **Stochastic least-cost path: individual paths per realisation.** New
   optional output *Individual paths per realisation* (line layer: `iteration`,
   `dest_id`, `cost`, `cost_fn`), so per-realisation statistics (median and

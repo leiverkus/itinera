@@ -29,6 +29,7 @@ both bundled with QGIS. Raster I/O uses **GDAL** (also bundled).
 | Accessibility / cost catchment | Processing | working |
 | Least-cost path | Processing | working |
 | Stochastic LCP (probabilistic corridor) | Processing | working |
+| Direction check (A→B vs B→A) | Processing | working |
 | Least-cost corridor (LCC) | Processing | working |
 | FETE | Processing | working |
 | Randomized shortest paths (RSP) | Processing | working |
@@ -81,6 +82,11 @@ anisotropy. Paths are solved with `scipy.sparse.csgraph.dijkstra`.
   (slope cost surface, LCP, LCC, FETE) scales edge cost by the mean of its two
   cells (>1 discourages, <1 prefers known roads); NoData/≤0 cells are
   impassable (cliffs, deep wadis).
+- **Direction check**: computes the least-cost path A→B and the path back
+  B→A and reports how far they diverge (cost ratio, shared cells, buffer
+  overlap, maximum separation, PDI). With anisotropic cost functions — above
+  all the Wheeled / Pack animal presets — the two can take different courses,
+  so a single-direction path can mislead for routes used both ways.
 - **Stochastic LCP** (Lewis 2021): N Monte-Carlo realisations adding a
   spatially-correlated DEM error (RMSE-scaled) and/or randomly dropping edges,
   accumulating how often each cell lies on the least-cost path → a

@@ -54,8 +54,9 @@ Literature for every method is in [REFERENCES.md](REFERENCES.md) /
   likewise for corridors and stochastic runs. This is strongest with the
   *Wheeled* and *Pack animal* presets, whose uphill and downhill thresholds
   differ (8 % / 15 % for the cart). For routes used in both directions (most
-  roads), compute both directions — swap origin and destination — and report
-  the difference rather than a single path.
+  roads), compute both directions — with the *Direction check* algorithm, or
+  by swapping origin and destination — and report the difference rather than
+  a single path.
 
 - **Cost functions.** Each maps `(slope, distance) → cost` (eleven available):
   | Key | Reference | Cost type | Direction |
@@ -273,6 +274,34 @@ run from the Toolbox, the graphical modeller, the Python console, or
   cell, not a joint guarantee across all cells. The log reports the metric at
   each checkpoint and how
   many iterations it took to converge. Tolerance 0 runs all iterations.
+
+### Direction check (A→B vs B→A)
+- **Purpose**: test whether the result depends on the direction of travel.
+  With anisotropic cost functions the cheapest route from A to B need not be
+  the reverse of the cheapest route from B to A (see *Anisotropy* in §2). In a
+  Via Egnatia model the share of the path near the reference route was 68 %
+  east→west but 59 % west→east. Run this before interpreting a single path for
+  a route that was used both ways.
+- **Inputs**: DEM; point A; point(s) B; cost function (+ its parameters);
+  neighbourhood; optional barrier raster; optional moving of points in
+  impassable cells (as in *Least-cost path*); **buffer distance** for the
+  overlap (default 100 m).
+- **Output**: line layer with two features per B — `direction` `A->B` and
+  `B->A`, each with its `cost` — carrying the pair's metrics:
+  - `cost_ratio` — cost B→A / cost A→B (1 = same cost);
+  - `shared_pct` — cells on both paths / cells on either path (%);
+  - `overlap_pct` — share of path length within the buffer distance of the
+    other path, averaged over both directions (%; Goodchild & Hunter 1997);
+  - `max_sep_m` — largest distance between the two paths (m);
+  - `pdi` — Path Deviation Index of B→A against A→B.
+  A one-line summary per B is written to the log.
+- **Reading it**: `shared_pct` is strict — two paths that zig-zag through
+  neighbouring cells share few cells yet run side by side; judge the course by
+  `overlap_pct` and `max_sep_m` at a buffer that matches your question (e.g.
+  the 1 km used against a reference route). With the symmetric *Herzog
+  vehicle* function both directions coincide (barring cost ties). Python API:
+  `itinera.direction_check(matrix, origin, destination, n_cols, cellsize,
+  buffer_distance)`.
 
 ### DEM error realisation
 - **Purpose**: generate **one** spatially-autocorrelated DEM error realisation
