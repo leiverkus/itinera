@@ -25,7 +25,9 @@ from ..core import cost_functions as cf
 from ._raster_params import (
     load_aligned_raster, load_metric_grid, warn_if_large,
 )
-from ._points import make_transform, source_to_nodes
+from ._points import (
+    make_transform, source_to_nodes, add_snap_params, make_point_resolver,
+)
 from ._cost_params import add_cost_params, read_cost_params
 
 
@@ -56,6 +58,7 @@ class FeteAlgorithm(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterRasterLayer(
             self.MULTIPLIER, "Barrier / multiplier raster (optional)",
             optional=True))
+        add_snap_params(self)
         self.addParameter(QgsProcessingParameterRasterDestination(
             self.OUTPUT, "Traversal frequency surface"))
         self.addParameter(QgsProcessingParameterFeatureSink(
@@ -87,6 +90,9 @@ class FeteAlgorithm(QgsProcessingAlgorithm):
         xform = make_transform(
             pts_src.sourceCrs(), dem_layer.crs(), context.transformContext())
         nodes = source_to_nodes(pts_src, grid, cols, xform)
+        resolve = make_point_resolver(
+            self, parameters, context, matrix, cols, grid.cellsize)
+        nodes, point_ids = resolve.resolve_many(nodes, "Point %d", feedback)
 
         if len(nodes) < 2:
             raise ValueError("FETE needs at least two points within the DEM.")
@@ -120,7 +126,7 @@ class FeteAlgorithm(QgsProcessingAlgorithm):
                     points.append(QgsPointXY(x, y))
                 feat = QgsFeature(path_fields)
                 feat.setGeometry(QgsGeometry.fromPolylineXY(points))
-                feat.setAttributes([i, j, float(cost)])
+                feat.setAttributes([point_ids[i], point_ids[j], float(cost)])
                 paths_sink.addFeature(feat)
         else:
             freq = result
@@ -153,7 +159,10 @@ class FeteAlgorithm(QgsProcessingAlgorithm):
                 "count. Optionally also outputs the individual paths as a line "
                 "layer (one feature per directed route, with from_id/to_id/cost) "
                 "— useful for inspecting routes, though n points produce n(n-1) "
-                "lines.")
+                "lines. Points in impassable cells (NoData, barrier <= 0) are "
+                "skipped with a warning, or optionally moved to the nearest "
+                "passable cell; from_id/to_id keep each point's position "
+                "among the input points inside the DEM.")
 
     def createInstance(self):
         return FeteAlgorithm()

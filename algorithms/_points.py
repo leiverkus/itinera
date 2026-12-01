@@ -143,6 +143,23 @@ class PointResolver:
                           % (label, shift_m))
         return new, shift_m
 
+    def resolve_many(self, nodes, label, feedback):
+        """Resolve a list of nodes; unusable ones are skipped with a warning.
+
+        ``label`` is a format string with one ``%d`` (the point's position).
+        Returns ``(usable_nodes, ids)`` where ``ids[k]`` is the original
+        position of ``usable_nodes[k]``, so outputs can keep stable ids.
+        """
+        usable, ids = [], []
+        for i, node in enumerate(nodes):
+            new, _ = self(node, label % i, feedback)
+            if new is None:
+                feedback.pushWarning(self.last_error + " Skipped.")
+            else:
+                usable.append(new)
+                ids.append(i)
+        return usable, ids
+
     def require(self, node, label, feedback):
         """Like calling the resolver, but raise ValueError if unusable."""
         new, shift_m = self(node, label, feedback)

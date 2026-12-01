@@ -241,18 +241,10 @@ class StochasticLcpAlgorithm(QgsProcessingAlgorithm):
             self, parameters, context, base, grid.cols, grid.cellsize)
         del base
         origin, _ = resolve.require(origin, "Origin point", feedback)
-        usable, dest_ids = [], []
-        for i, node in enumerate(dests):
-            new, _ = resolve(node, "Destination %d" % i, feedback)
-            if new is None:
-                feedback.pushWarning(resolve.last_error + " Skipped.")
-            else:
-                usable.append(new)
-                dest_ids.append(i)
-        if not usable:
+        dests, dest_ids = resolve.resolve_many(dests, "Destination %d", feedback)
+        if not dests:
             raise ValueError("No usable destination point (all lie in "
                              "impassable cells).")
-        dests = usable
 
         rng = np.random.default_rng(seed)
         warn_if_large(grid, nb, feedback)

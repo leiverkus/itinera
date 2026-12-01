@@ -60,12 +60,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   nearest passable cell via `scipy.ndimage.distance_transform_edt`), both
   exported from `itinera`.
 
-- **The same point check and snapping option in *Least-cost corridor* and
-  *Stochastic least-cost path*.** The shared helpers `add_snap_params` /
-  `make_point_resolver` / `PointResolver` (in `algorithms/_points.py`) back all
-  three algorithms; moves are logged. In the stochastic run passability comes
-  from the unperturbed DEM and barriers, unusable destinations are skipped
-  with a warning, and `dest_id` keeps each destination's original position.
+- **The same point check and snapping option in *Least-cost corridor*,
+  *Stochastic least-cost path*, *Randomized shortest paths (RSP)*, *FETE* and
+  *Direction check*.** The shared helpers `add_snap_params` /
+  `make_point_resolver` / `PointResolver` (in `algorithms/_points.py`) back
+  all of them; moves are logged. An unusable origin stops with an error;
+  unusable destinations (FETE: points) are skipped with a warning, and output
+  ids (`dest_id`, FETE `from_id` / `to_id`, the RSP log) keep each point's
+  original position. In the stochastic run passability comes from the
+  unperturbed DEM and barriers.
 
 - **Direction check (A→B vs B→A)** — new Processing algorithm (group
   *Paths*). Computes the least-cost path from A to each B and back, writes

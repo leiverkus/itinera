@@ -15,7 +15,9 @@ from ..core import cost_functions as cf
 from ._raster_params import (
     load_aligned_raster, load_metric_grid, warn_if_large,
 )
-from ._points import make_transform, source_to_nodes
+from ._points import (
+    make_transform, source_to_nodes, add_snap_params, make_point_resolver,
+)
 from ._cost_params import add_cost_params, read_cost_params
 
 # RSP factorises (I - W); its LU fill-in is heavier than Dijkstra, so warn well
@@ -64,6 +66,7 @@ class RspAlgorithm(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterRasterLayer(
             self.MULTIPLIER, "Barrier / multiplier raster (optional)",
             optional=True))
+        add_snap_params(self)
         self.addParameter(QgsProcessingParameterRasterDestination(
             self.OUTPUT, "RSP movement-density surface"))
         self.addOutput(QgsProcessingOutputNumber(
@@ -114,6 +117,14 @@ class RspAlgorithm(QgsProcessingAlgorithm):
         if not dests:
             raise ValueError("No destination point falls within the DEM extent.")
 
+        resolve = make_point_resolver(
+            self, parameters, context, matrix, cols, grid.cellsize)
+        origin, _ = resolve.require(origin, "Origin point", feedback)
+        dests, dest_ids = resolve.resolve_many(dests, "Destination %d", feedback)
+        if not dests:
+            raise ValueError("No usable destination point (all lie in "
+                             "impassable cells).")
+
         def progress(frac):
             feedback.setProgress(100 * frac)
             if feedback.isCanceled():
@@ -126,7 +137,7 @@ class RspAlgorithm(QgsProcessingAlgorithm):
             return_distance=True, progress=progress)
 
         finite = [d for d in distances if d == d and d != float("inf")]
-        for i, d in enumerate(distances):
+        for i, d in zip(dest_ids, distances):
             if d == float("inf") or d != d:
                 feedback.pushWarning(
                     "Destination %d not reachable from the origin." % i)
@@ -168,7 +179,10 @@ class RspAlgorithm(QgsProcessingAlgorithm):
                 "1e-3) is usually needed. theta is scale-dependent — calibrate "
                 "per study.\n\n"
                 "RSP factorises a sparse linear system and is heavier than the "
-                "Dijkstra tools; clip or resample very large DEMs.")
+                "Dijkstra tools; clip or resample very large DEMs.\n\n"
+                "Points in impassable cells (NoData, barrier <= 0) are "
+                "reported; optionally they are moved to the nearest passable "
+                "cell.")
 
     def createInstance(self):
         return RspAlgorithm()

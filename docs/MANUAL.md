@@ -332,6 +332,10 @@ run from the Toolbox, the graphical modeller, the Python console, or
 - **Inputs**: DEM; input points; cost function; neighbourhood; optional barrier.
 - **Output**: traversal-frequency raster — high values mark terrain-driven
   corridors. Cost scales with the **square** of the point count; start small.
+- **Points in impassable cells**: skipped with a warning (they never produced
+  a path), or optionally moved to the nearest passable cell (logged), as in
+  *Least-cost path*. `from_id` / `to_id` in the optional path layer keep each
+  point's position among the input points inside the DEM.
 
 ### Randomized shortest paths (RSP)
 - **Purpose**: span the whole optimal↔random movement axis with one parameter
@@ -353,6 +357,9 @@ run from the Toolbox, the graphical modeller, the Python console, or
   exact optimum).
 - **Cost**: RSP factorises a sparse linear system (LU), heavier than the
   Dijkstra tools — clip or resample very large DEMs.
+- **Points in impassable cells**: as in *Least-cost path* — an origin there
+  stops with an error; destinations there are skipped with a warning, or
+  optionally moved to the nearest passable cell (logged).
 
 ### Circuit current density / pinch points
 - **Purpose**: model movement as electrical **current flow** over the resistance
