@@ -13,7 +13,9 @@ from ..core import cost_functions as cf
 from ._raster_params import (
     load_aligned_raster, load_metric_grid, warn_if_large,
 )
-from ._points import make_transform, source_to_nodes
+from ._points import (
+    make_transform, source_to_nodes, add_snap_params, make_point_resolver,
+)
 from ._cost_params import add_cost_params, read_cost_params
 
 
@@ -45,6 +47,7 @@ class CorridorAlgorithm(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterRasterLayer(
             self.MULTIPLIER, "Barrier / multiplier raster (optional)",
             optional=True))
+        add_snap_params(self)
         self.addParameter(QgsProcessingParameterRasterDestination(
             self.OUTPUT, "Corridor surface"))
 
@@ -83,6 +86,11 @@ class CorridorAlgorithm(QgsProcessingAlgorithm):
         if o is None or d is None:
             raise ValueError("Origin or destination is outside the DEM extent.")
 
+        resolve = make_point_resolver(
+            self, parameters, context, matrix, cols, grid.cellsize)
+        o, _ = resolve.require(o, "Origin point", feedback)
+        d, _ = resolve.require(d, "Destination point", feedback)
+
         feedback.pushInfo("Computing corridor (two accumulations) …")
         surface, minimum = corridor(matrix, o, d)
         feedback.pushInfo("Corridor minimum cost: %.3f" % minimum)
@@ -109,7 +117,9 @@ class CorridorAlgorithm(QgsProcessingAlgorithm):
                 "routes. Threshold the output to extract a corridor of a "
                 "chosen cost tolerance. The corridor is for travel from origin "
                 "to destination; with anisotropic cost functions the reverse "
-                "direction can give a different corridor.")
+                "direction can give a different corridor. A point in an "
+                "impassable cell (NoData, barrier <= 0) is reported; "
+                "optionally it is moved to the nearest passable cell.")
 
     def createInstance(self):
         return CorridorAlgorithm()

@@ -25,11 +25,14 @@ else:
     _FIELD_STRING = QVariant.String
 
 from ..core.stochastic import stochastic_lcp
+from ..core.conductance import build_conductance
 from ..core import cost_functions as cf
 from ._raster_params import (
     load_aligned_raster, load_metric_grid, warn_if_large,
 )
-from ._points import make_transform, source_to_nodes
+from ._points import (
+    make_transform, source_to_nodes, add_snap_params, make_point_resolver,
+)
 from ._cost_params import add_cost_params, read_cost_params
 
 
@@ -92,6 +95,7 @@ class StochasticLcpAlgorithm(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterRasterLayer(
             self.MULTIPLIER, "Barrier / multiplier raster (optional)",
             optional=True))
+        add_snap_params(self)
         self.addParameter(QgsProcessingParameterNumber(
             self.N_ITER, "Maximum iterations",
             type=QgsProcessingParameterNumber.Integer,
@@ -226,6 +230,30 @@ class StochasticLcpAlgorithm(QgsProcessingAlgorithm):
         if not dests:
             raise ValueError("No destination point falls within the DEM extent.")
 
+        # Passability from the unperturbed DEM + barriers (NoData and barrier
+        # cells are the same in every realisation; DEM error does not add
+        # NoData). Random edge-dropping can still cut a point off in a given
+        # realisation, which then simply contributes no path.
+        base = build_conductance(
+            grid.array, grid.cellsize, cost_fn, neighbours=nb,
+            multiplier=multiplier, cost_params=cost_params)[0]
+        resolve = make_point_resolver(
+            self, parameters, context, base, grid.cols, grid.cellsize)
+        del base
+        origin, _ = resolve.require(origin, "Origin point", feedback)
+        usable, dest_ids = [], []
+        for i, node in enumerate(dests):
+            new, _ = resolve(node, "Destination %d" % i, feedback)
+            if new is None:
+                feedback.pushWarning(resolve.last_error + " Skipped.")
+            else:
+                usable.append(new)
+                dest_ids.append(i)
+        if not usable:
+            raise ValueError("No usable destination point (all lie in "
+                             "impassable cells).")
+        dests = usable
+
         rng = np.random.default_rng(seed)
         warn_if_large(grid, nb, feedback)
 
@@ -246,7 +274,7 @@ class StochasticLcpAlgorithm(QgsProcessingAlgorithm):
                       for n in nodes]
             feat = QgsFeature(path_fields)
             feat.setGeometry(QgsGeometry.fromPolylineXY(points))
-            feat.setAttributes([iteration, dest_pos, float(cost),
+            feat.setAttributes([iteration, dest_ids[dest_pos], float(cost),
                                 fn_labels[fn_index]])
             paths_sink.addFeature(feat)
 

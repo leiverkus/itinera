@@ -5,7 +5,6 @@ from qgis.core import (
     QgsProcessingAlgorithm, QgsProcessingParameterRasterLayer,
     QgsProcessingParameterFeatureSource, QgsProcessingParameterEnum,
     QgsProcessingParameterFeatureSink, QgsProcessing, QgsFeatureRequest,
-    QgsProcessingParameterBoolean, QgsProcessingParameterNumber,
     QgsFeature, QgsFields, QgsField, QgsGeometry, QgsPointXY, QgsWkbTypes,
 )
 from qgis.PyQt.QtCore import QT_VERSION
@@ -21,12 +20,14 @@ else:
 
 from ..core.conductance import build_conductance
 from ..core.lcp import least_cost_path
-from ..core.snap import passable_nodes, snap_to_passable
 from ..core import cost_functions as cf
 from ._raster_params import (
     load_aligned_raster, load_metric_grid, warn_if_large,
 )
-from ._points import make_transform, feature_xy, source_to_nodes
+from ._points import (
+    make_transform, feature_xy, source_to_nodes, add_snap_params,
+    make_point_resolver,
+)
 from ._cost_params import add_cost_params, read_cost_params
 
 
@@ -37,8 +38,6 @@ class LcpAlgorithm(QgsProcessingAlgorithm):
     COST_FN = "COST_FN"
     NEIGHBOURS = "NEIGHBOURS"
     MULTIPLIER = "MULTIPLIER"
-    SNAP = "SNAP"
-    MAX_SNAP = "MAX_SNAP"
     OUTPUT = "OUTPUT"
 
     _NEIGHBOUR_VALS = [4, 8, 16]
@@ -61,18 +60,7 @@ class LcpAlgorithm(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterRasterLayer(
             self.MULTIPLIER, "Barrier / multiplier raster (optional)",
             optional=True))
-        self.addParameter(QgsProcessingParameterBoolean(
-            self.SNAP,
-            "Move points in impassable cells to the nearest passable cell",
-            defaultValue=False))
-        max_snap = QgsProcessingParameterNumber(
-            self.MAX_SNAP,
-            "Maximum move distance [m] (0 = unlimited)",
-            type=QgsProcessingParameterNumber.Double,
-            defaultValue=0.0, minValue=0.0)
-        max_snap.setFlags(
-            max_snap.flags() | QgsProcessingParameterNumber.FlagAdvanced)
-        self.addParameter(max_snap)
+        add_snap_params(self)
         self.addParameter(QgsProcessingParameterFeatureSink(
             self.OUTPUT, "Least-cost path(s)",
             QgsProcessing.TypeVectorLine))
@@ -107,15 +95,11 @@ class LcpAlgorithm(QgsProcessingAlgorithm):
         if origin_node is None:
             raise ValueError("Origin point is outside the DEM extent.")
 
-        snap = self.parameterAsBoolean(parameters, self.SNAP, context)
-        max_snap_m = self.parameterAsDouble(parameters, self.MAX_SNAP, context)
-        passable = passable_nodes(matrix)
-        resolve = _Resolver(passable, cols, grid.cellsize, snap, max_snap_m)
+        resolve = make_point_resolver(
+            self, parameters, context, matrix, cols, grid.cellsize)
 
-        origin_node, origin_shift = resolve(origin_node, "Origin point",
-                                            feedback)
-        if origin_node is None:
-            raise ValueError(resolve.last_error)
+        origin_node, origin_shift = resolve.require(
+            origin_node, "Origin point", feedback)
 
         fields = QgsFields()
         fields.append(QgsField("dest_id", _FIELD_INT))
@@ -187,45 +171,6 @@ class LcpAlgorithm(QgsProcessingAlgorithm):
 
     def createInstance(self):
         return LcpAlgorithm()
-
-
-class _Resolver:
-    """Check a point's cell is passable; optionally snap it, logging the move.
-
-    Calling it returns ``(node, shift_m)``; ``node`` is None when the point
-    cannot be used, with the reason in ``last_error``.
-    """
-
-    def __init__(self, passable, cols, cellsize, snap, max_snap_m):
-        self.passable = passable
-        self.cols = cols
-        self.cellsize = cellsize
-        self.snap = snap
-        self.max_cells = max_snap_m / cellsize if max_snap_m > 0 else None
-        self.last_error = ""
-
-    def __call__(self, node, label, feedback):
-        if self.passable[node]:
-            return node, 0.0
-        r, c = divmod(node, self.cols)
-        if not self.snap:
-            self.last_error = (
-                "%s lies in an impassable cell (row %d, col %d: NoData or "
-                "barrier). Move it, or enable 'Move points in impassable "
-                "cells to the nearest passable cell'." % (label, r, c))
-            return None, 0.0
-        [(new, shift)] = snap_to_passable(
-            self.passable, self.cols, [node], self.max_cells)
-        shift_m = float(shift) * self.cellsize
-        if new is None:
-            self.last_error = (
-                "%s lies in an impassable cell (row %d, col %d) and no "
-                "passable cell is within the maximum move distance."
-                % (label, r, c))
-            return None, 0.0
-        feedback.pushInfo("%s moved %.1f m to the nearest passable cell."
-                          % (label, shift_m))
-        return new, shift_m
 
 
 def grid_crs(layer):

@@ -7,8 +7,16 @@ row/col indices, so points are not silently mis-placed or reported as "outside
 the DEM".
 """
 
-from qgis.core import QgsCoordinateTransform, QgsFeatureRequest
+from qgis.core import (
+    QgsCoordinateTransform, QgsFeatureRequest, QgsProcessingParameterBoolean,
+    QgsProcessingParameterNumber,
+)
 import numpy as np
+
+from ..core.snap import passable_nodes, snap_to_passable
+
+SNAP = "SNAP"
+MAX_SNAP = "MAX_SNAP"
 
 
 def first_line_coords(source, xform=None):
@@ -70,3 +78,74 @@ def source_to_nodes(source, grid, n_cols, xform, first_only=False):
                 return node
             nodes.append(node)
     return None if first_only else nodes
+
+
+# --- points in impassable cells (NoData / barrier) ---------------------------
+
+def add_snap_params(alg):
+    """Add the 'move points to the nearest passable cell' option to ``alg``."""
+    alg.addParameter(QgsProcessingParameterBoolean(
+        SNAP, "Move points in impassable cells to the nearest passable cell",
+        defaultValue=False))
+    max_snap = QgsProcessingParameterNumber(
+        MAX_SNAP, "Maximum move distance [m] (0 = unlimited)",
+        type=QgsProcessingParameterNumber.Double,
+        defaultValue=0.0, minValue=0.0)
+    max_snap.setFlags(
+        max_snap.flags() | QgsProcessingParameterNumber.FlagAdvanced)
+    alg.addParameter(max_snap)
+
+
+def make_point_resolver(alg, parameters, context, matrix, cols, cellsize):
+    """Build a ``PointResolver`` from the snap parameters and a conductance
+    matrix (passability = a node with edges in both directions)."""
+    return PointResolver(
+        passable_nodes(matrix), cols, cellsize,
+        alg.parameterAsBoolean(parameters, SNAP, context),
+        alg.parameterAsDouble(parameters, MAX_SNAP, context))
+
+
+class PointResolver:
+    """Check a point's cell is passable; optionally snap it, logging the move.
+
+    Calling it returns ``(node, shift_m)``; ``node`` is None when the point
+    cannot be used, with the reason in ``last_error``.
+    """
+
+    def __init__(self, passable, cols, cellsize, snap, max_snap_m):
+        self.passable = passable
+        self.cols = cols
+        self.cellsize = cellsize
+        self.snap = snap
+        self.max_cells = max_snap_m / cellsize if max_snap_m > 0 else None
+        self.last_error = ""
+
+    def __call__(self, node, label, feedback):
+        if self.passable[node]:
+            return node, 0.0
+        r, c = divmod(node, self.cols)
+        if not self.snap:
+            self.last_error = (
+                "%s lies in an impassable cell (row %d, col %d: NoData or "
+                "barrier). Move it, or enable 'Move points in impassable "
+                "cells to the nearest passable cell'." % (label, r, c))
+            return None, 0.0
+        [(new, shift)] = snap_to_passable(
+            self.passable, self.cols, [node], self.max_cells)
+        shift_m = float(shift) * self.cellsize
+        if new is None:
+            self.last_error = (
+                "%s lies in an impassable cell (row %d, col %d) and no "
+                "passable cell is within the maximum move distance."
+                % (label, r, c))
+            return None, 0.0
+        feedback.pushInfo("%s moved %.1f m to the nearest passable cell."
+                          % (label, shift_m))
+        return new, shift_m
+
+    def require(self, node, label, feedback):
+        """Like calling the resolver, but raise ValueError if unusable."""
+        new, shift_m = self(node, label, feedback)
+        if new is None:
+            raise ValueError(self.last_error)
+        return new, shift_m

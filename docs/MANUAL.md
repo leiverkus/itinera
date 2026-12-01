@@ -235,6 +235,12 @@ run from the Toolbox, the graphical modeller, the Python console, or
   function, `cost_fn`). Use it for per-realisation statistics — e.g. median and
   5–95 % range of a fit to a reference route — which the probability map alone
   cannot give. With many iterations this layer gets large.
+- **Points in impassable cells**: as in *Least-cost path* — reported, and
+  optionally moved to the nearest passable cell (logged). Passability is taken
+  from the unperturbed DEM and barrier raster; a destination that cannot be
+  used is skipped with a warning, and `dest_id` in the path layer keeps the
+  destination's original position. Random edge-dropping can still isolate a
+  point in single realisations, which then contribute no path.
 - **Several cost functions = a mixture.** *Tobler* is preselected. If you tick
   another function without unticking Tobler, each iteration samples one of the
   two and the corridor mixes both models — a broad, noisy band. That is
@@ -287,6 +293,8 @@ run from the Toolbox, the graphical modeller, the Python console, or
 - **Output**: corridor surface = `cost(origin→cell) + cost(cell→destination)`.
   The minimum traces the optimal path; threshold near the minimum to extract a
   corridor of a chosen cost tolerance.
+- **Points in impassable cells**: reported, and optionally moved to the
+  nearest passable cell (logged), as in *Least-cost path*.
 
 ### From-Everywhere-To-Everywhere (FETE)
 - **Purpose**: emergent movement network from a set of points (White & Barber
