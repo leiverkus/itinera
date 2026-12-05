@@ -30,6 +30,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (optional field, e.g. training / validation). New `core/validation.py`
   helpers: `normalized_deviation_area`, `leg_metrics`, `summarise`,
   `path_length`.
+- **Composite friction: additive penalties on raw values** — a third
+  combination method, `friction = 1 + Σ wᵢ·(rᵢ − 1)`, without min–max
+  normalisation: each layer is a multiplier (1 = neutral) adding its weighted
+  excess over 1. Two unit-weight layers give `navigation + terrain − 1`, as
+  calibrated by Manière, Crépy & Redon (2021). Unlike the existing methods the
+  result keeps calibrated values and does not depend on the raster extent;
+  invert flags are rejected and the output range is ignored for this method,
+  and the log counts cells that come out ≤ 0 (impassable as a multiplier).
+  `core.multicriteria.composite_friction(..., method="additive")`.
 
 ### Changed
 

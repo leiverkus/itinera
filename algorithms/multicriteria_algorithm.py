@@ -7,12 +7,13 @@ from qgis.core import (
     QgsProcessingParameterNumber, QgsProcessingParameterRasterDestination,
     QgsProcessing,
 )
+import numpy as np
 
 from ..core.raster_io import RasterGrid
 from ..core.multicriteria import composite_friction
 from ._raster_params import load_aligned_raster
 
-_METHODS = ["sum", "product"]
+_METHODS = ["sum", "product", "additive"]
 
 
 def _parse_list(text, n, kind, cast):
@@ -52,7 +53,9 @@ class MultiCriteriaFrictionAlgorithm(QgsProcessingAlgorithm):
             defaultValue="", optional=True))
         self.addParameter(QgsProcessingParameterEnum(
             self.METHOD, "Combination method",
-            options=["Weighted sum", "Product (geometric)"], defaultValue=0))
+            options=["Weighted sum", "Product (geometric)",
+                     "Additive penalties on raw values: 1 + sum w*(r - 1)"],
+            defaultValue=0))
         self.addParameter(QgsProcessingParameterNumber(
             self.OUT_MIN, "Output friction minimum (neutral = 1)",
             type=QgsProcessingParameterNumber.Double, defaultValue=1.0))
@@ -69,7 +72,7 @@ class MultiCriteriaFrictionAlgorithm(QgsProcessingAlgorithm):
         method = _METHODS[self.parameterAsEnum(parameters, self.METHOD, context)]
         out_min = self.parameterAsDouble(parameters, self.OUT_MIN, context)
         out_max = self.parameterAsDouble(parameters, self.OUT_MAX, context)
-        if not 0.0 < out_min < out_max:
+        if method != "additive" and not 0.0 < out_min < out_max:
             raise ValueError(
                 "Output friction range must satisfy 0 < minimum < maximum "
                 "(both strictly positive): a minimum of 0 makes cells "
@@ -94,12 +97,29 @@ class MultiCriteriaFrictionAlgorithm(QgsProcessingAlgorithm):
                 layer, grid, ref_crs, "Penalty raster %d" % i)
             arrays.append(arr)
 
-        feedback.pushInfo(
-            "Combining (%s) into a composite friction in [%g, %g] …"
-            % (method, out_min, out_max))
+        if method == "additive":
+            feedback.pushInfo(
+                "Combining raw values as 1 + sum w*(r - 1) (no normalisation; "
+                "output range and invert flags do not apply) …")
+        else:
+            feedback.pushInfo(
+                "Combining (%s) into a composite friction in [%g, %g] …"
+                % (method, out_min, out_max))
         composite = composite_friction(
             arrays, weights=weights, method=method, invert=invert,
             out_range=(out_min, out_max))
+
+        if method == "additive":
+            finite = composite[np.isfinite(composite)]
+            n_bad = int(np.count_nonzero(finite <= 0))
+            if n_bad:
+                feedback.pushWarning(
+                    "%d cell(s) came out <= 0 and will be impassable when used "
+                    "as a multiplier. Check the layer values and weights."
+                    % n_bad)
+            if finite.size:
+                feedback.pushInfo("Composite range: %.4g to %.4g"
+                                  % (finite.min(), finite.max()))
 
         grid.write_like(out_path, composite)
         return {self.OUTPUT: out_path}
@@ -128,6 +148,14 @@ class MultiCriteriaFrictionAlgorithm(QgsProcessingAlgorithm):
                 "range. NOTE: min-max normalisation is taken over each layer's "
                 "own cells, so the result depends on the raster EXTENT — "
                 "pre-normalise to fixed ranges for extent-stable results.\n\n"
+                "ADDITIVE PENALTIES keeps the raw values instead: each layer is "
+                "a multiplier (1 = neutral, e.g. terrain 1 sandy / 3 rough) and "
+                "adds its weighted excess over 1, friction = 1 + sum w*(r - 1). "
+                "Two unit-weight layers give navigation + terrain - 1, as "
+                "calibrated by Manière, Crépy & Redon 2021. Calibrated values "
+                "keep their meaning and the result does not depend on the "
+                "extent; output range and invert flags do not apply, and cells "
+                "<= 0 become impassable.\n\n"
                 "The friction is a MULTIPLIER: 1 is neutral, > 1 discourages, "
                 "< 1 prefers. NoData in any input makes that cell impassable "
                 "(use this for hard-constraint masks).\n\n"

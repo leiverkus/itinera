@@ -214,17 +214,31 @@ run from the Toolbox, the graphical modeller, the Python console, or
   Itinera heuristic** combiner, in the spirit of Herzog 2022 / Litvine et al.
   2024 (not a reproduction of their domain-calibrated models). Closes the
   "slope-only cost" gap without touching the anisotropy machinery.
-- **Caveat**: min-max normalisation is taken over each layer's own cells, so the
-  composite is **extent-dependent** — pre-normalise the inputs to fixed,
-  meaningful ranges if you need results stable across study-area extents.
+- **Caveat**: for *weighted sum* and *product*, min-max normalisation is taken
+  over each layer's own cells, so the composite is **extent-dependent** —
+  pre-normalise the inputs to fixed, meaningful ranges, or use *additive
+  penalties* (below), if you need results stable across study-area extents.
 - **Inputs**: the penalty rasters (the first sets the reference grid; the rest
   are aligned to it); per-layer **weights** (comma-separated, blank = equal);
   per-layer **invert** flags (`0/1`; high input → low cost); **method**
-  (weighted sum or product/geometric); output friction **range** (default 1–10).
+  (weighted sum, product/geometric, or additive penalties); output friction
+  **range** (default 1–10; not used by additive penalties).
 - **How it combines**: each layer is min-max normalised to 0–1, optionally
   inverted and weighted, then a weighted **arithmetic** mean (sum) or **geometric**
   mean (product) maps to the friction range. **1 = neutral, > 1 discourages,
   < 1 prefers**. **NoData in any layer → impassable** (hard-constraint masks).
+- **Additive penalties on raw values** keeps your values as they are: each
+  layer is a multiplier with **1 = neutral** (e.g. terrain 1 = sandy-gravel,
+  3 = rough; navigation 1 = easy wadi, 2 = outside wadis), and each adds its
+  weighted excess over 1: `friction = 1 + Σ wᵢ·(rᵢ − 1)`. With two unit-weight
+  layers this is `navigation + terrain − 1`, the combination Manière, Crépy &
+  Redon (2021) calibrated for camel caravans. Calibrated values keep their
+  meaning and the result does **not** depend on the extent; invert flags and
+  the output range do not apply. A layer value below 1 lowers the cost
+  (preferred); cells that come out ≤ 0 become impassable (the log counts
+  them). To reproduce the Manière model, combine the two rasters this way and
+  use the result as the multiplier raster together with the *Slope-cost table*
+  cost function and `docs/examples/slope_table_maniere2021_camel.csv`.
 - **Output → chain it**: feed the result into *Least-cost path* / *Corridor* /
   *FETE* as the **barrier / multiplier** raster, or into the *Friction cost
   surface* as the **friction** raster.

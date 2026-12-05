@@ -21,7 +21,15 @@ unless inverted), then combined into a friction multiplier in ``out_range``:
 
 * ``sum``     — weighted arithmetic mean (weighted linear combination);
 * ``product`` — weighted geometric mean of the per-layer multipliers (the
-  multiplicative, Herzog slope x hydrology analogue).
+  multiplicative, Herzog slope x hydrology analogue);
+* ``additive`` — **additive penalties on the raw values**, no normalisation:
+  ``friction = 1 + sum_i w_i * (layer_i - 1)``. Each layer is read as a
+  multiplier with 1 = neutral (e.g. terrain 1 = sandy-gravel, 3 = rough), and
+  each adds its excess over 1. With two unit-weight layers this is
+  ``navigation + terrain - 1``, the combination Manière, Crépy & Redon (2021,
+  JCAA 4(1), p. 33) calibrated for camel caravans. Because the values are not
+  rescaled, calibrated weights keep their meaning and the result does **not**
+  depend on the raster extent; ``out_range`` and ``invert`` do not apply.
 
 **Caveat — extent dependence.** Min-max normalisation is taken over each layer's
 own finite cells, so the same input value maps to a different normalised cost
@@ -36,7 +44,7 @@ impassable once fed to the conductance builders. Pure numpy (GDAL-free).
 
 import numpy as np
 
-_METHODS = ("sum", "product")
+_METHODS = ("sum", "product", "additive")
 
 
 def _minmax_normalise(layer):
@@ -66,11 +74,13 @@ def composite_friction(layers, weights=None, method="sum", invert=None,
     ----------
     layers : list of equal-shape 2D arrays (penalty rasters).
     weights : per-layer weights (default equal). Must be all > 0.
-    method : "sum" (weighted arithmetic mean) or "product" (weighted geometric
-        mean of the per-layer multipliers).
+    method : "sum" (weighted arithmetic mean), "product" (weighted geometric
+        mean of the per-layer multipliers) or "additive" (raw values,
+        ``1 + sum w_i (layer_i - 1)``, see the module docstring).
     invert : optional per-layer bool; True flips a layer so that a *high* input
-        value becomes a *low* cost.
-    out_range : (lo, hi) friction range the composite is mapped onto.
+        value becomes a *low* cost. Not allowed with "additive".
+    out_range : (lo, hi) friction range the composite is mapped onto. Ignored
+        by "additive".
 
     Returns
     -------
@@ -100,6 +110,13 @@ def composite_friction(layers, weights=None, method="sum", invert=None,
     invert = list(invert)
     if len(invert) != k:
         raise ValueError("invert must have one entry per layer")
+
+    if method == "additive":
+        if any(invert):
+            raise ValueError(
+                "invert does not apply to the additive method: give each layer "
+                "as a multiplier (1 = neutral, > 1 = costlier, < 1 = preferred)")
+        return _additive(arrays, weights, shape)
 
     lo, hi = float(out_range[0]), float(out_range[1])
     if not (np.isfinite(lo) and np.isfinite(hi)) or not 0.0 < lo < hi:
@@ -133,3 +150,18 @@ def composite_friction(layers, weights=None, method="sum", invert=None,
 
     friction[nodata] = np.nan
     return friction
+
+
+def _additive(arrays, weights, shape):
+    """``1 + sum_i w_i (a_i - 1)`` on the raw values; NaN where any is NaN.
+
+    Cells that come out <= 0 are left as they are: the conductance builders
+    treat a multiplier <= 0 as impassable, as for any barrier raster.
+    """
+    nodata = np.zeros(shape, dtype=bool)
+    out = np.ones(shape, dtype=float)
+    for w, a in zip(weights, arrays):
+        nodata |= ~np.isfinite(a)
+        out += w * (np.nan_to_num(a, nan=1.0) - 1.0)
+    out[nodata] = np.nan
+    return out
