@@ -30,6 +30,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (optional field, e.g. training / validation). New `core/validation.py`
   helpers: `normalized_deviation_area`, `leg_metrics`, `summarise`,
   `path_length`.
+- **Calibrate cost model against reference routes** — new Validation
+  algorithm that grid-searches cost-model parameters against known legs:
+  numeric cost parameters (`critical_slope`, `critical_up`, `critical_down`,
+  `mass`, `load`, `terrain`, `velocity`), weights `w1`, `w2`, … of penalty
+  rasters combined additively, and the cost function itself (`cost_fn`).
+  Candidates are ranked on the training legs by median normalized deviation
+  area, median PDI or median buffer overlap (ties broken by the mean); the
+  validation legs are scored but not used for ranking. Outputs a ranked
+  table and, optionally, the best candidate's paths. Automates the
+  trial-and-error calibration of Manière, Crépy & Redon (2021). New
+  `core/calibration.py` (`calibrate`, `parse_grid_spec`, `expand_grid`,
+  `evaluate_legs`, `CalibrationError`); unknown grid keys are rejected so a
+  typo cannot silently drop out. *Validate against reference routes* now
+  uses the same `evaluate_legs` (no duplicated path logic) and a shared leg
+  reader (`algorithms/_legs.py`).
 - **Composite friction: additive penalties on raw values** — a third
   combination method, `friction = 1 + Σ wᵢ·(rᵢ − 1)`, without min–max
   normalisation: each layer is a multiplier (1 = neutral) adding its weighted

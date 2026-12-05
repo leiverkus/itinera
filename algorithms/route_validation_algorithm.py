@@ -12,8 +12,8 @@ from qgis.core import (
     QgsProcessingAlgorithm, QgsProcessingParameterRasterLayer,
     QgsProcessingParameterFeatureSource, QgsProcessingParameterEnum,
     QgsProcessingParameterFeatureSink, QgsProcessingParameterNumber,
-    QgsProcessingParameterField, QgsProcessing, QgsFeatureRequest,
-    QgsFeature, QgsFields, QgsField, QgsGeometry, QgsPointXY, QgsWkbTypes,
+    QgsProcessingParameterField, QgsProcessing, QgsFeature, QgsFields,
+    QgsField, QgsGeometry, QgsPointXY, QgsWkbTypes,
 )
 from qgis.PyQt.QtCore import QT_VERSION
 
@@ -30,15 +30,14 @@ else:
     _FIELD_STRING = QVariant.String
 
 from ..core.conductance import build_conductance
-from ..core.lcp import least_cost_path
-from ..core.validation import leg_metrics, summarise
+from ..core.calibration import evaluate_legs
+from ..core.validation import summarise
 from ..core import cost_functions as cf
 from ._raster_params import (
     load_aligned_raster, load_metric_grid, warn_if_large,
 )
-from ._points import (
-    make_transform, feature_line_coords, add_snap_params, make_point_resolver,
-)
+from ._points import make_transform, add_snap_params, make_point_resolver
+from ._legs import read_legs
 from ._cost_params import add_cost_params, read_cost_params
 
 # (output field, leg_metrics key) for the per-leg metrics, in output order.
@@ -134,55 +133,25 @@ class RouteValidationAlgorithm(QgsProcessingAlgorithm):
 
         xform = make_transform(
             legs_src.sourceCrs(), dem_layer.crs(), context.transformContext())
-        feats = list(legs_src.getFeatures(QgsFeatureRequest()))
+        legs = read_legs(legs_src, grid, cols, xform, resolve, feedback,
+                         set_field=set_field)
+        feedback.pushInfo("Computing least-cost paths for %d leg(s) …"
+                          % len(legs))
+        results = evaluate_legs(matrix, legs, cols, grid.gt, buffer_m)
         by_set = {}
-        for i, feat in enumerate(feats):
-            if feedback.isCanceled():
-                break
-            fid = int(feat.id())
-            label = "Leg %d" % fid
-            ref = feature_line_coords(feat, xform)
-            if ref is None:
-                feedback.pushWarning("%s has no line geometry – skipped." % label)
+        for leg, res in zip(legs, results):
+            if res is None:
+                feedback.pushWarning("Leg %d: no path between its ends."
+                                     % leg["fid"])
                 continue
-            nodes = []
-            for (x, y), end in ((ref[0], "start"), (ref[-1], "end")):
-                r, c = grid.xy_to_rowcol(x, y)
-                if not grid.in_bounds(r, c):
-                    nodes = None
-                    feedback.pushWarning("%s %s is outside the DEM – skipped."
-                                         % (label, end))
-                    break
-                node, _ = resolve(r * cols + c, "%s %s" % (label, end),
-                                  feedback)
-                if node is None:
-                    nodes = None
-                    feedback.pushWarning(resolve.last_error + " Skipped.")
-                    break
-                nodes.append(node)
-            if nodes is None:
-                continue
-
-            path_nodes, total = least_cost_path(matrix, nodes[0], nodes[1])
-            if not path_nodes:
-                feedback.pushWarning("%s: no path between its ends." % label)
-                continue
-            modelled = [grid.rowcol_to_xy(*divmod(n, cols)) for n in path_nodes]
-            m = leg_metrics(modelled, ref, buffer_m)
-
-            set_name = ""
-            if set_field:
-                value = feat[set_field]
-                set_name = "" if value is None else str(value)
-            by_set.setdefault(set_name, []).append(m)
-
+            m = res["metrics"]
+            by_set.setdefault(leg["set_name"], []).append(m)
             out = QgsFeature(fields)
             out.setGeometry(QgsGeometry.fromPolylineXY(
-                [QgsPointXY(x, y) for x, y in modelled]))
-            out.setAttributes([fid, set_name, float(total)]
+                [QgsPointXY(x, y) for x, y in res["xy"]]))
+            out.setAttributes([leg["fid"], leg["set_name"], res["cost"]]
                               + [float(m[key]) for _, key in _METRICS])
             sink.addFeature(out)
-            feedback.setProgress(100 * (i + 1) / max(len(feats), 1))
 
         self._log_summary(by_set, feedback)
         return {self.OUTPUT: dest_id}

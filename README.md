@@ -39,6 +39,7 @@ both bundled with QGIS. Raster I/O uses **GDAL** (also bundled).
 | PDI validation | Processing | working |
 | Buffer-overlap validation | Processing | working |
 | Batch validation against reference routes | Processing | working |
+| Calibrate cost model against reference routes | Processing | working |
 | Resample DEM (block mean) | Processing | working |
 | DEM error realisation | Processing | working |
 | Interactive two-click LCP | Toolbar tool | working (cost fn + neighbourhood selectable) |

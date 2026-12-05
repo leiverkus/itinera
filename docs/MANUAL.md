@@ -503,6 +503,41 @@ run from the Toolbox, the graphical modeller, the Python console, or
   that it is right; a model tuned to the training legs must be judged on the
   validation legs.
 
+### Calibrate cost model against reference routes
+- **Purpose**: find the parameter values that best reproduce known legs —
+  automating the trial-and-error calibration of Manière, Crépy & Redon (2021),
+  where no validated cost function exists for a mode of travel.
+- **Inputs**: as for *Validate against reference routes* (DEM, legs, optional
+  set field, cost function and its fixed parameters, neighbourhood, fixed
+  multiplier, moving leg ends, buffer), plus:
+  - **Value marking training legs** (default `training`, not case-sensitive);
+    all other legs are validation legs. Without a set field every leg trains
+    and nothing validates — the log warns.
+  - **Penalty rasters** (optional) whose weights `w1`, `w2`, … are
+    calibrated; they are combined as additive penalties, `1 + Σ wᵢ·(rᵢ − 1)`.
+  - **Parameter grid**: one `key = value, value, …` per line (or separated by
+    `;`). Keys: `critical_slope`, `critical_up`, `critical_down` (rise/run
+    fractions: 0.08 = 8 %), `mass`, `load`, `terrain`, `velocity`; `w1`, `w2`,
+    … for the penalty rasters; `cost_fn` with registry keys (`tobler`,
+    `herzog_vehicle`, `wheeled`, …) to compare functions. Every combination
+    is tried (at most 1000). Example:
+    `critical_slope = 0.06, 0.08, 0.10, 0.12, 0.15` and `w1 = 1, 2, 3`.
+  - **Fit measure**: median normalized deviation area (default), median PDI,
+    or median buffer overlap. Ties on the median are broken by the mean.
+- **Output**: a ranked table of all candidates — `rank`, `params`, one column
+  per grid key, and for training (`train_…`) and validation (`valid_…`) legs:
+  `n`, `missing` (legs without a path), `median` / `q1` / `q3` of the fit
+  measure (metres for NDA and PDI, % for overlap), `nda_km2_km`, `overlap`,
+  `pdi`. Optionally the **best candidate's paths** with per-leg metrics.
+  Candidates that leave a training leg without a path rank last. Leg ends in
+  impassable cells are judged with the base model (first values, weights 1).
+- **Reading it**: the best training fit is chosen from many candidates and is
+  therefore optimistic; **judge the model on the validation legs**. Several
+  candidates often fit almost equally well — look at the table, not only the
+  winner. Keep the grid small (runtime grows with candidates × legs × DEM
+  size; try a coarse grid first) and treat the calibrated values as relative
+  weights for the region and legs they were fitted to.
+
 ### Resample DEM (block mean)
 - **Purpose**: downsample a large DEM by an integer factor (NoData-aware block
   mean) to cut the cell count — and the conductance-matrix memory — by `factor²`.
