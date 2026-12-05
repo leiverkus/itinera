@@ -14,10 +14,17 @@ own preset" (8/15 % for Wheeled, 25/30 % for Pack animal); only values > 0 are
 forwarded, so leaving them at 0 reproduces earlier results exactly. The
 symmetric Herzog vehicle function reads ``critical_slope`` the same way
 (0 = its preset 8 %). The *Custom formula* function reads ``formula``, a
-string parsed safely (never ``eval``) by ``core.expression``.
+string parsed safely (never ``eval``) by ``core.expression``; the *Slope-cost
+table* function reads ``table`` (the file's text) and ``table_unit``, parsed as
+numbers by ``core.slope_table``.
 """
 
-from qgis.core import QgsProcessingParameterNumber, QgsProcessingParameterString
+from qgis.core import (
+    QgsProcessingParameterNumber, QgsProcessingParameterString,
+    QgsProcessingParameterFile, QgsProcessingParameterEnum,
+)
+
+from ..core.slope_table import UNITS as _TABLE_UNITS
 
 MASS = "BODY_MASS"
 LOAD = "LOAD"
@@ -26,6 +33,11 @@ CRITICAL_UP = "CRITICAL_UP"
 CRITICAL_DOWN = "CRITICAL_DOWN"
 CRITICAL_SLOPE = "CRITICAL_SLOPE"
 FORMULA = "COST_FORMULA"
+TABLE = "SLOPE_TABLE"
+TABLE_UNIT = "SLOPE_TABLE_UNIT"
+
+# A slope-cost table is a few hundred bytes; refuse anything absurdly large.
+_MAX_TABLE_BYTES = 1024 * 1024
 
 
 def add_cost_params(alg):
@@ -68,7 +80,19 @@ def add_cost_params(alg):
         "formula', e.g. (1 + (abs(s)/0.08)**2) * d",
         defaultValue="", optional=True)
 
-    for p in (mass, load, terrain, crit_up, crit_down, crit_slope, formula):
+    table = QgsProcessingParameterFile(
+        TABLE,
+        "Slope-cost table file (CSV: slope, cost per metre) — for "
+        "'Slope-cost table'",
+        behavior=QgsProcessingParameterFile.File,
+        fileFilter="CSV / text (*.csv *.txt);;All files (*.*)",
+        optional=True)
+    table_unit = QgsProcessingParameterEnum(
+        TABLE_UNIT, "Slope unit of the table",
+        options=["Degrees", "Percent"], defaultValue=0)
+
+    for p in (mass, load, terrain, crit_up, crit_down, crit_slope, formula,
+              table, table_unit):
         p.setFlags(p.flags() | QgsProcessingParameterNumber.FlagAdvanced)
         alg.addParameter(p)
 
@@ -93,4 +117,18 @@ def read_cost_params(alg, parameters, context):
     formula = alg.parameterAsString(parameters, FORMULA, context).strip()
     if formula:
         params["formula"] = formula
+    path = alg.parameterAsFile(parameters, TABLE, context)
+    if path:
+        params["table"] = _read_table(path)
+        params["table_unit"] = _TABLE_UNITS[
+            alg.parameterAsEnum(parameters, TABLE_UNIT, context)]
     return params
+
+
+def _read_table(path):
+    """Read a slope-cost table file as text (parsed later, never executed)."""
+    with open(path, "rb") as fh:
+        raw = fh.read(_MAX_TABLE_BYTES + 1)
+    if len(raw) > _MAX_TABLE_BYTES:
+        raise ValueError("Slope-cost table file is larger than 1 MB: %s" % path)
+    return raw.decode("utf-8-sig", errors="replace")

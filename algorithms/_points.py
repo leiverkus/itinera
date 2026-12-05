@@ -19,6 +19,27 @@ SNAP = "SNAP"
 MAX_SNAP = "MAX_SNAP"
 
 
+def feature_line_coords(feature, xform=None):
+    """(x, y) vertices of a line feature as an Nx2 array, or None.
+
+    Multipart geometries contribute their first part. Coordinates are
+    transformed via ``xform`` when given.
+    """
+    geom = feature.geometry()
+    if geom is None or geom.isEmpty():
+        return None
+    if geom.isMultipart():
+        parts = geom.asMultiPolyline()
+        line = parts[0] if parts else []
+    else:
+        line = geom.asPolyline()
+    if len(line) < 2:
+        return None
+    if xform is not None:
+        line = [xform.transform(p) for p in line]
+    return np.array([[p.x(), p.y()] for p in line], dtype=float)
+
+
 def first_line_coords(source, xform=None):
     """Return the first line of a vector source as an Nx2 (x, y) array.
 

@@ -216,3 +216,66 @@ def mean_pairwise_overlap(paths, distance, step=None):
             vals.append(buffer_overlap(
                 paths[i], paths[j], [distance], step=step)[0]["similarity"])
     return float(np.mean(vals)) if vals else float("nan")
+
+
+# --- batch validation against many reference legs --------------------------
+
+def path_length(coords):
+    """Arc length of a polyline (Nx2 coordinates, map units)."""
+    coords = np.asarray(coords, dtype=float)
+    return _polyline_length(coords) if len(coords) > 1 else 0.0
+
+
+def normalized_deviation_area(modelled, reference):
+    """Area between the paths divided by the **reference path's length**.
+
+    The "normalized deviation area" of Manière, Crépy & Redon (2021, JCAA 4(1),
+    Eq. 1): like the PDI (same area, same endpoint snapping), but normalised by
+    the reference length instead of the straight O-D distance, so legs of
+    different length and sinuosity compare. In metres it reads as the mean
+    lateral offset between the paths; divide by 1000 for km²/km, the unit
+    Manière et al. report. NaN for a reference of zero length.
+    """
+    res = pdi(modelled, reference)
+    ref_len = res["reference_length"]
+    return res["area"] / ref_len if ref_len > 0 else float("nan")
+
+
+def leg_metrics(modelled, reference, buffer_distance):
+    """All fit metrics for one modelled path against one reference leg.
+
+    Returns a dict: ``pdi`` (Jan et al.; area / straight O-D distance),
+    ``area``, ``nda_m`` (normalized deviation area, area / reference length,
+    metres) and ``nda_km2_per_km`` (the same in Manière et al.'s unit),
+    ``overlap_pct`` (share of the modelled path within ``buffer_distance`` of
+    the reference, Goodchild & Hunter 1997), ``reference_length``,
+    ``modelled_length`` and ``length_diff`` (modelled - reference).
+    Coordinates must share one projected CRS in metres.
+    """
+    modelled = np.asarray(modelled, dtype=float)
+    reference = np.asarray(reference, dtype=float)
+    res = pdi(modelled, reference)
+    ref_len = res["reference_length"]
+    nda = res["area"] / ref_len if ref_len > 0 else float("nan")
+    mod_len = path_length(modelled)
+    overlap = buffer_overlap(modelled, reference,
+                             [buffer_distance])[0]["similarity"]
+    return {
+        "pdi": float(res["pdi"]), "area": float(res["area"]),
+        "nda_m": float(nda), "nda_km2_per_km": float(nda) / 1000.0,
+        "overlap_pct": float(overlap),
+        "reference_length": float(ref_len), "modelled_length": float(mod_len),
+        "length_diff": float(mod_len - ref_len),
+    }
+
+
+def summarise(values):
+    """``{n, median, q1, q3, mean}`` of the finite values (NaN if none)."""
+    v = np.asarray([x for x in values if x is not None], dtype=float)
+    v = v[np.isfinite(v)]
+    if not len(v):
+        nan = float("nan")
+        return {"n": 0, "median": nan, "q1": nan, "q3": nan, "mean": nan}
+    q1, med, q3 = np.percentile(v, [25, 50, 75])
+    return {"n": int(len(v)), "median": float(med), "q1": float(q1),
+            "q3": float(q3), "mean": float(v.mean())}

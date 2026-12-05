@@ -106,6 +106,17 @@ these are in [`references.bib`](references.bib).
   invariant. Applied to Roman roads by Parcero-Oubiña et al. (2019, 2023), as
   above.
 
+- **Slope-cost table and batch route validation** (`slope_table`,
+  `leg_metrics`, *Validate against reference routes*)
+  Manière, L., Crépy, M. & Redon, B. (2021). Building a Model to Reconstruct
+  the Hellenistic and Roman Road Networks of the Eastern Desert of Egypt, a
+  Semi-Empirical Approach Based on Modern Travelers' Itineraries. *Journal of
+  Computer Applications in Archaeology* 4(1): 20–46. doi:10.5334/jcaa.67. —
+  Camel-caravan costs calibrated as a per-degree slope table against 56
+  historical itinerary legs and validated on 50 more; fit measured as the
+  *normalized deviation area* (area between paths / reference length). The
+  example table in `docs/examples/` reproduces their Appendix A (CC-BY 4.0).
+
 - **Accessibility / cost catchment** (`accessibility`)
   Verhagen et al. (2019), as above — "movement potential" surfaces (Llobera's
   total path costs, Mlekuž's potential path fields). — The cost-distance from a

@@ -58,7 +58,7 @@ Literature for every method is in [REFERENCES.md](REFERENCES.md) /
   by swapping origin and destination — and report the difference rather than
   a single path.
 
-- **Cost functions.** Each maps `(slope, distance) → cost` (twelve available, the last one user-defined):
+- **Cost functions.** Each maps `(slope, distance) → cost` (thirteen available, the last two user-defined):
   | Key | Reference | Cost type | Direction |
   |---|---|---|---|
   | Tobler / Tobler off-path | Tobler 1993 | travel time | uphill costlier; max speed on gentle downhill |
@@ -72,6 +72,7 @@ Literature for every method is in [REFERENCES.md](REFERENCES.md) /
   | Pack animal | *experimental heuristic* (no validated function exists) | critical slope | uphill costlier; ~25 % critical up (illustrative default) |
   | Herzog vehicle | Herzog 2014 (sect. 5.1.4) | critical slope | **symmetric** by design: `1 + (abs(s)/š)²`, š = 8 % default (range 8–15 %) |
   | Custom formula | your own | any | depends on the formula (see below) |
+  | Slope-cost table | your own (e.g. Manière et al. 2021) | any | depends on the table; non-negative slopes only = symmetric |
 
   **Wheeled** and **Pack animal** are anisotropic *critical-slope* presets:
   cost rises quadratically with grade (uphill limit tighter than downhill), so a
@@ -108,6 +109,23 @@ Literature for every method is in [REFERENCES.md](REFERENCES.md) /
   with the other inputs in the Processing history. It is not offered in the
   interactive map tool. Python API: `itinera.parse_cost_formula(text)` returns
   a cost function (in Python you can also pass any callable).
+
+  **Slope-cost table** takes an empirical cost curve as a CSV file (advanced
+  fields *Slope-cost table file* and *Slope unit of the table*: degrees or
+  percent). One `slope, cost` pair per line — cost per metre, slope signed
+  (positive = uphill); comma, semicolon, tab or space as separator, decimal
+  **point** only; a header line and `#` comments are ignored. Between rows the
+  cost is interpolated linearly; **outside the table's slope range the slope is
+  impassable**, so a table ending at ±25° is a hard limit. A table listing only
+  slopes ≥ 0 is read as symmetric (same cost up and down); otherwise give
+  negative slopes too. The table must include slope 0. Use it for calibrated
+  models that exist only as tables, such as the camel-caravan slope costs of
+  Manière, Crépy & Redon (2021, Appendix A), shipped as
+  `docs/examples/slope_table_maniere2021_camel.csv` — note the authors' caveat
+  that these values are relative weights for the arid Eastern Desert and do not
+  transfer to other regions. The file is read as numbers only, never run as
+  code. Not offered in the interactive map tool. Python API:
+  `itinera.make_slope_table_cost(text, unit)`.
 
   **Pandolf** additionally takes a body mass, carried load and terrain factor.
   These appear as *advanced* parameters on every algorithm that builds a cost
@@ -447,6 +465,29 @@ run from the Toolbox, the graphical modeller, the Python console, or
   **all must be > 0**); optional sampling step (0 = auto).
 - **Output**: a table of (distance, similarity %). Higher is better; 100 % means
   the whole modelled path lies within the tolerance buffer.
+
+### Validate against reference routes (batch)
+- **Purpose**: test a cost model against **many** known legs at once — stages
+  of historical itineraries, excavated road sections — instead of one line at
+  a time, and keep calibration and validation legs apart (the design of
+  Manière, Crépy & Redon 2021).
+- **Inputs**: DEM; a line layer of reference legs, each digitised from start
+  to end; an optional **set field** (e.g. `training` / `validation`); cost
+  function and its parameters; neighbourhood; optional barrier raster;
+  optional moving of leg ends in impassable cells; **buffer distance** for the
+  overlap (default 100 m).
+- **Output**: one modelled path per leg (least-cost path from the leg's first
+  to its last vertex) with `leg_fid`, `set`, `cost` and the fit metrics:
+  `ref_len_m`, `lcp_len_m`, `len_diff_m`, `pdi` (area / straight O-D
+  distance), `nda_m` and `nda_km2_km` (normalized deviation area = area /
+  reference length; in metres it is the mean lateral offset, ÷ 1000 gives the
+  km²/km Manière et al. report), `overlap_pct` (share within the buffer). The
+  log gives median and quartiles per set and for all legs.
+- **Choosing legs**: short, direct legs without detours to water, rest or
+  points of interest (Manière et al. kept legs under 72 km); uncertain
+  sections are better left out. The method shows how well a model fits — not
+  that it is right; a model tuned to the training legs must be judged on the
+  validation legs.
 
 ### Resample DEM (block mean)
 - **Purpose**: downsample a large DEM by an integer factor (NoData-aware block

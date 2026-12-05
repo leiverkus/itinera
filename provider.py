@@ -22,6 +22,7 @@ from .algorithms.validation_algorithm import (
     PdiValidationAlgorithm, BufferValidationAlgorithm,
 )
 from .algorithms.sensitivity_algorithm import SensitivityAnalysisAlgorithm
+from .algorithms.route_validation_algorithm import RouteValidationAlgorithm
 from .algorithms.resample_dem_algorithm import ResampleDemAlgorithm
 from .algorithms.dem_error_algorithm import DemErrorAlgorithm
 
@@ -44,6 +45,7 @@ class ItineraProvider(QgsProcessingProvider):
         self.addAlgorithm(SensitivityAnalysisAlgorithm())
         self.addAlgorithm(PdiValidationAlgorithm())
         self.addAlgorithm(BufferValidationAlgorithm())
+        self.addAlgorithm(RouteValidationAlgorithm())
         self.addAlgorithm(ResampleDemAlgorithm())
         self.addAlgorithm(DemErrorAlgorithm())
 

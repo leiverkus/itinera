@@ -137,7 +137,9 @@ Node indexing is **row-major**: `node = row * n_cols + col`. Helpers:
   tree interpreter. **Never `eval`/`exec`/`compile` user text** — formulas
   travel inside shared models and batch files. Extend the whitelist only with
   pure numpy element-wise functions, and add a rejection test for anything
-  risky. `custom_formula` is in `NEEDS_FORMULA`, so it is left out of
+  risky. **Slope-cost tables** (`slope_table`, `core/slope_table.py`) are read
+  as numbers only. `custom_formula` and `slope_table` are in
+  `NEEDS_USER_INPUT` (alias `NEEDS_FORMULA`), so they are left out of
   "all functions" defaults and the map tool.
 
 ## Testing

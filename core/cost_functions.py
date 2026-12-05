@@ -13,6 +13,7 @@ anisotropy. This is the central difference from isotropic MCP approaches.
 import numpy as np
 
 from .expression import parse_cost_formula
+from .slope_table import make_slope_table_cost
 
 # Small epsilon to avoid division by zero in speed-based functions.
 _EPS = 1e-9
@@ -268,6 +269,23 @@ def custom_formula(slope, distance, *, formula=None, **_):
     return parse_cost_formula(formula)(slope, distance)
 
 
+def slope_table(slope, distance, *, table=None, table_unit="degrees", **_):
+    """Empirical slope-cost table: cost per metre interpolated from
+    ``(slope, cost)`` rows, impassable outside the table's slope range.
+
+    ``table`` (the table text) and ``table_unit`` (``"degrees"`` or
+    ``"percent"``) are passed via ``cost_params``; see
+    :mod:`core.slope_table`. Reproduces calibrated models that exist only as a
+    table, e.g. the camel-caravan slope costs of Manière, Crépy & Redon (2021,
+    Appendix A). A table with non-negative slopes only is read as symmetric.
+    """
+    if not table:
+        raise ValueError(
+            "The slope-cost table function needs a table (parameter "
+            "'Slope-cost table file'): one 'slope, cost' pair per line.")
+    return make_slope_table_cost(table, table_unit)(slope, distance)
+
+
 # Registry consumed by the Processing algorithms (enum order matters for the
 # parameter dropdown, so keep this list stable -- append new functions, never
 # reorder).
@@ -284,6 +302,7 @@ COST_FUNCTIONS = {
     "pack_animal": pack_animal,
     "herzog_vehicle": herzog_vehicle,
     "custom_formula": custom_formula,
+    "slope_table": slope_table,
 }
 
 COST_FUNCTION_LABELS = [
@@ -299,14 +318,16 @@ COST_FUNCTION_LABELS = [
     "Pack animal (critical slope — experimental)",
     "Herzog vehicle (symmetric critical slope)",
     "Custom formula (in s and d)",
+    "Slope-cost table (CSV)",
 ]
 
 # Registered functions that are symmetric in slope by design (cost depends on
 # |slope| only). Everything else is anisotropic; see CLAUDE.md constraint 3.
 SYMMETRIC_COST_FUNCTIONS = frozenset({"herzog_vehicle"})
 
-# Registered functions that cannot run without a user-supplied parameter (the
-# formula). Excluded from "all functions" defaults and the map tool.
-NEEDS_FORMULA = frozenset({"custom_formula"})
+# Registered functions that cannot run without user-supplied input (a formula
+# or a table). Excluded from "all functions" defaults and the map tool.
+NEEDS_USER_INPUT = frozenset({"custom_formula", "slope_table"})
+NEEDS_FORMULA = NEEDS_USER_INPUT     # backwards-compatible name
 
 COST_FUNCTION_KEYS = list(COST_FUNCTIONS.keys())

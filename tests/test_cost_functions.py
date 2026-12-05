@@ -10,7 +10,7 @@ DIST = 10.0
 # Built-in models. The custom-formula entry needs a user formula and is tested
 # in tests/test_expression.py instead.
 ALL_FUNCS = [(k, f) for k, f in cf.COST_FUNCTIONS.items()
-             if k not in cf.NEEDS_FORMULA]
+             if k not in cf.NEEDS_USER_INPUT]
 
 # Functions where uphill must cost more than the mirrored downhill. One model is
 # intentionally excluded because it makes *downhill* the costlier direction at

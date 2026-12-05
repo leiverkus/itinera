@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Slope-cost table** — new cost function *Slope-cost table (CSV)* (appended
+  to the registry; existing enum indices unchanged) with two advanced fields
+  on every cost-surface algorithm: *Slope-cost table file* and *Slope unit of
+  the table* (degrees / percent). Cost per metre is interpolated linearly
+  between `slope, cost` rows; slopes outside the table are impassable; a table
+  with only non-negative slopes is read as symmetric. Reproduces calibrated
+  models that exist only as tables. `core/slope_table.py`
+  (`parse_slope_table`, `make_slope_table_cost`, `SlopeTableError`) reads the
+  file as numbers only, rejects malformed rows (including decimal commas,
+  which would otherwise be misread), duplicates, non-positive costs and
+  tables that do not cover slope 0. Example:
+  `docs/examples/slope_table_maniere2021_camel.csv`, the camel-caravan slope
+  costs of Manière, Crépy & Redon (2021, Appendix A).
+- **Validate against reference routes (batch)** — new Validation algorithm.
+  For every reference leg (line, digitised start → end) it computes the
+  least-cost path between the leg's ends and reports PDI, the **normalized
+  deviation area** (area / reference length; Manière et al. 2021), buffer
+  overlap and length difference, per leg and as median / quartiles per set
+  (optional field, e.g. training / validation). New `core/validation.py`
+  helpers: `normalized_deviation_area`, `leg_metrics`, `summarise`,
+  `path_length`.
+
+### Changed
+
+- `cost_functions.NEEDS_FORMULA` is now `NEEDS_USER_INPUT` (old name kept as
+  an alias) and also holds `slope_table`.
+
 ## [0.15.0] - 2026-12-01
 
 ### Added

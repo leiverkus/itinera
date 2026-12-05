@@ -146,3 +146,49 @@ def test_mean_pairwise_overlap():
     assert mean_pairwise_overlap([ref, near], 2.0) == 100.0
     assert mean_pairwise_overlap([ref, far], 2.0) == 0.0
     assert np.isnan(mean_pairwise_overlap([ref], 2.0))
+
+
+# --- batch-validation metrics (Manière et al. 2021) ------------------------
+
+def test_normalized_deviation_area_is_mean_offset():
+    """A parallel path offset by 50 m along a 1 km leg: area 50,000 m²,
+    NDA = 50 m = 0.05 km²/km. Endpoint snapping adds two end triangles."""
+    from core.validation import normalized_deviation_area, leg_metrics
+    ref = np.array([[0.0, 0.0], [1000.0, 0.0]])
+    mod = np.array([[0.0, 0.0], [0.0, 50.0], [1000.0, 50.0], [1000.0, 0.0]])
+    assert normalized_deviation_area(mod, ref) == pytest.approx(50.0)
+    m = leg_metrics(mod, ref, buffer_distance=60.0)
+    assert m["nda_m"] == pytest.approx(50.0)
+    assert m["nda_km2_per_km"] == pytest.approx(0.05)
+    assert m["pdi"] == pytest.approx(50.0)          # straight leg: same
+    assert m["overlap_pct"] == pytest.approx(100.0)
+    assert m["length_diff"] == pytest.approx(100.0)
+
+
+def test_nda_differs_from_pdi_on_sinuous_reference():
+    from core.validation import leg_metrics
+    ref = np.array([[0.0, 0.0], [500.0, 500.0], [1000.0, 0.0]])
+    mod = np.array([[0.0, 0.0], [1000.0, 0.0]])
+    m = leg_metrics(mod, ref, buffer_distance=10.0)
+    assert m["area"] == pytest.approx(250000.0)
+    assert m["pdi"] == pytest.approx(250.0)                  # / 1000 m O-D
+    assert m["nda_m"] == pytest.approx(250000.0 / (1000 * np.sqrt(2)))
+    assert m["overlap_pct"] < 50.0
+
+
+def test_identical_paths_score_perfectly():
+    from core.validation import leg_metrics
+    ref = np.array([[0.0, 0.0], [300.0, 400.0], [900.0, 400.0]])
+    m = leg_metrics(ref, ref, buffer_distance=1.0)
+    assert m["area"] == pytest.approx(0.0, abs=1e-6)
+    assert m["nda_m"] == pytest.approx(0.0, abs=1e-9)
+    assert m["overlap_pct"] == pytest.approx(100.0)
+    assert m["length_diff"] == pytest.approx(0.0)
+
+
+def test_summarise_quartiles_and_nan():
+    from core.validation import summarise
+    s = summarise([1.0, 2.0, 3.0, 4.0, float("nan"), None])
+    assert s["n"] == 4 and s["median"] == pytest.approx(2.5)
+    assert s["q1"] == pytest.approx(1.75) and s["q3"] == pytest.approx(3.25)
+    assert summarise([])["n"] == 0

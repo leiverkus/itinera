@@ -14,7 +14,7 @@ where it needs raster I/O.
 from .cost_functions import (
     tobler, tobler_offpath, herzog, naismith, llobera_sluckin,
     irmischer_clarke, minetti, pandolf, wheeled, pack_animal,
-    herzog_vehicle, custom_formula,
+    herzog_vehicle, custom_formula, slope_table,
 )
 from .conductance import (
     build_conductance, build_conductance_friction,
@@ -27,7 +27,10 @@ from .accessibility import accessibility
 from .rsp import rsp_passages
 from .circuit import current_density, restoration_score
 from .multicriteria import composite_friction
-from .validation import pdi, buffer_overlap, mean_pairwise_overlap
+from .validation import (
+    pdi, buffer_overlap, mean_pairwise_overlap, path_length,
+    normalized_deviation_area, leg_metrics, summarise,
+)
 from .stochastic import (
     stochastic_lcp, add_dem_error, add_global_stochasticity,
     simulate_error_field,
@@ -40,6 +43,9 @@ from .grid_align import (
 )
 from .dem_checks import check_elevation_range
 from .direction import direction_check
+from .slope_table import (
+    parse_slope_table, make_slope_table_cost, SlopeTableError,
+)
 from .expression import (
     parse_cost_formula, validate_cost_formula, is_symmetric_formula,
     FormulaError,
@@ -52,7 +58,7 @@ __all__ = [
     # cost functions
     "tobler", "tobler_offpath", "herzog", "naismith", "llobera_sluckin",
     "irmischer_clarke", "minetti", "pandolf", "wheeled", "pack_animal",
-    "herzog_vehicle", "custom_formula",
+    "herzog_vehicle", "custom_formula", "slope_table",
     # conductance
     "build_conductance", "build_conductance_friction",
     "rowcol_to_node", "node_to_rowcol",
@@ -69,7 +75,8 @@ __all__ = [
     # multi-criteria
     "composite_friction",
     # validation
-    "pdi", "buffer_overlap", "mean_pairwise_overlap",
+    "pdi", "buffer_overlap", "mean_pairwise_overlap", "path_length",
+    "normalized_deviation_area", "leg_metrics", "summarise",
     # stochastic
     "stochastic_lcp", "add_dem_error", "add_global_stochasticity",
     "simulate_error_field",
@@ -83,6 +90,8 @@ __all__ = [
     # user cost formulas (safe parser)
     "parse_cost_formula", "validate_cost_formula", "is_symmetric_formula",
     "FormulaError",
+    # empirical slope-cost tables
+    "parse_slope_table", "make_slope_table_cost", "SlopeTableError",
     # direction check (forward vs reverse path)
     "direction_check",
     # snapping points to passable cells

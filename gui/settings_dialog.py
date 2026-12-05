@@ -24,7 +24,7 @@ class LcpSettingsDialog(QDialog):
 
         # Functions that need a formula have no input here; leave them out.
         self._keys = [k for k in cf.COST_FUNCTION_KEYS
-                      if k not in cf.NEEDS_FORMULA]
+                      if k not in cf.NEEDS_USER_INPUT]
         self.cost_combo = QComboBox()
         self.cost_combo.addItems(
             [cf.COST_FUNCTION_LABELS[cf.COST_FUNCTION_KEYS.index(k)]
