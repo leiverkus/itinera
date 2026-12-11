@@ -15,11 +15,11 @@ abstract: >-
   Llobera & Sluckin, Irmischer & Clarke, Minetti, load-aware Pandolf, wheeled /
   pack-animal critical-slope presets, and Herzog's symmetric vehicle function),
   user-defined cost formulas and slope-cost tables, plus an interactive
-  map-click tool for point-to-point LCP. Built on the numpy/scipy geostack bundled with QGIS, it
-  requires no external pip dependencies. The pure-numerics core is also
-  published as the `itinera` PyPI library. Itinera is a from-scratch
-  reimplementation of the core ideas of the R package leastcostpath
-  (Joseph Lewis).
+  map-click tool for point-to-point LCP. Built on the numpy/scipy geostack
+  bundled with QGIS, it requires no external pip dependencies. The
+  pure-numerics core is also published as the `itinera` PyPI library. Itinera
+  is a from-scratch reimplementation of the core ideas of the R package
+  leastcostpath (Joseph Lewis).
 type: software
 authors:
   - family-names: Leiverkus
@@ -29,7 +29,11 @@ authors:
     orcid: "https://orcid.org/0009-0006-2308-8297"
 version: "0.16.0"
 date-released: "2026-12-11"
-license: GPL-3.0-only
+# Split licence (see LICENSE): the GUI-free core / PyPI library is MIT, the
+# QGIS plugin integration is GPL-3.0-only.
+license:
+  - MIT
+  - GPL-3.0-only
 repository-code: "https://github.com/leiverkus/itinera"
 url: "https://github.com/leiverkus/itinera"
 keywords:
@@ -42,6 +46,8 @@ keywords:
   - anisotropic movement modelling
   - Tobler
   - circuit theory
+  - route validation
+  - calibration
   - reproducible research software
 doi: "10.5281/zenodo.20716730"
 identifiers:
@@ -75,3 +81,23 @@ references:
     start: 911
     end: 924
     doi: "10.1007/s10816-021-09522-w"
+  - type: article
+    title: >-
+      Building a Model to Reconstruct the Hellenistic and Roman Road Networks
+      of the Eastern Desert of Egypt, a Semi-Empirical Approach Based on Modern
+      Travelers' Itineraries
+    authors:
+      - family-names: Manière
+        given-names: Louis
+      - family-names: Crépy
+        given-names: Maël
+      - family-names: Redon
+        given-names: Bérangère
+    journal: "Journal of Computer Applications in Archaeology"
+    year: 2021
+    volume: 4
+    issue: 1
+    start: 20
+    end: 46
+    doi: "10.5334/jcaa.67"
+    notes: "Basis of the slope-cost table, additive penalties, batch validation and calibration."
