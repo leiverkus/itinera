@@ -1,7 +1,7 @@
 {
   "upload_type": "software",
   "title": "Itinera – Least-Cost Pathways: anisotropic movement modelling for archaeology",
-  "description": "Itinera is a QGIS plugin for anisotropic movement modelling in archaeology: least-cost paths (LCP), least-cost corridors (LCC), From-Everywhere-To-Everywhere (FETE), Randomized Shortest Paths, circuit-theory connectivity, multi-criteria cost surfaces, accessibility / cost catchments, sensitivity analysis, route validation (Path Deviation Index, buffer overlap, batch validation against reference routes) and cost-model calibration. It implements eleven cost functions (Tobler on/off-path, Herzog, Naismith, Llobera & Sluckin, Irmischer & Clarke, Minetti, load-aware Pandolf, wheeled / pack-animal critical-slope presets, and Herzog's symmetric vehicle function), user-defined cost formulas and slope-cost tables, plus an interactive map-click tool for point-to-point LCP. Built on the numpy/scipy geostack bundled with QGIS, it requires no external pip dependencies. The pure-numerics core is also published as the itinera PyPI library. Itinera is a from-scratch reimplementation of the core ideas of the R package leastcostpath (Joseph Lewis).",
+  "description": "Itinera is a QGIS plugin for anisotropic movement modelling in archaeology: least-cost paths (LCP), least-cost corridors (LCC), From-Everywhere-To-Everywhere (FETE), Randomized Shortest Paths, circuit-theory connectivity, multi-criteria cost surfaces, accessibility / cost catchments, sensitivity analysis, route validation (Path Deviation Index, buffer overlap, batch validation against reference routes) and cost-model calibration. It implements eleven cost functions (Tobler on/off-path, Herzog, Naismith, Llobera & Sluckin, Irmischer & Clarke, Minetti, load-aware Pandolf, wheeled / pack-animal critical-slope presets, and Herzog's symmetric vehicle function), user-defined cost formulas and slope-cost tables, plus an interactive map-click tool for point-to-point LCP. Built on the numpy/scipy geostack bundled with QGIS, it requires no external pip dependencies. The pure-numerics core is also published as the itinera PyPI library. Itinera is a from-scratch reimplementation of the core ideas of the R package leastcostpath (Joseph Lewis). Licensing is split: the GUI-free core and the itinera PyPI library are MIT-licensed, the QGIS plugin integration is GPL-3.0-only (see LICENSE).",
   "access_right": "open",
   "license": "GPL-3.0-only",
   "creators": [
@@ -21,6 +21,8 @@
     "anisotropic movement modelling",
     "Tobler",
     "circuit theory",
+    "route validation",
+    "calibration",
     "reproducible research software"
   ],
   "related_identifiers": [
@@ -32,6 +34,12 @@
     {
       "relation": "isDerivedFrom",
       "identifier": "10.1007/s10816-021-09522-w",
+      "scheme": "doi",
+      "resource_type": "publication-article"
+    },
+    {
+      "relation": "references",
+      "identifier": "10.5334/jcaa.67",
       "scheme": "doi",
       "resource_type": "publication-article"
     },
