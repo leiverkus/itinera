@@ -38,12 +38,14 @@ Turn node indices back into (row, col) with `node_to_rowcol(node, cols)`.
 
 ## What's included
 
-- **Cost functions** (ten): `tobler`, `tobler_offpath`, `herzog`, `naismith`,
+- **Cost functions** (eleven): `tobler`, `tobler_offpath`, `herzog`, `naismith`,
   `llobera_sluckin`, `irmischer_clarke`, `minetti`, `pandolf`, `wheeled`,
-  `pack_animal` — each `(slope, distance, **params) -> cost`. `pandolf` reads
+  `pack_animal`, `herzog_vehicle` (Herzog 2014, symmetric) — each `(slope, distance, **params) -> cost`. `pandolf` reads
   `mass` / `load` / `terrain`; `wheeled` / `pack_animal` are **experimental
   heuristics** — anisotropic critical-slope presets with illustrative default
-  thresholds, not calibrated published functions.
+  thresholds, not calibrated published functions. Plus your own:
+  `parse_cost_formula` (formula in `s` and `d`, never run as code) and
+  `make_slope_table_cost` (empirical slope-cost table).
 - **Conductance**: `build_conductance` (slope, optional barrier/multiplier,
   `cost_params`), `build_conductance_friction` (friction raster, optional DEM).
 - **Paths**: `accumulated_cost`, `least_cost_path`, `corridor` / `corridor_band`,
@@ -66,7 +68,12 @@ Turn node indices back into (row, col) with `node_to_rowcol(node, cols)`.
   (variogram-based DEM error field), `add_global_stochasticity`.
 - **Validation**: `pdi` (Jan et al. 2000: area / straight-line O–D distance,
   endpoints snapped to the reference O/D), `buffer_overlap` (Goodchild & Hunter
-  buffer method), `mean_pairwise_overlap` (route-stability across a set of paths).
+  buffer method), `mean_pairwise_overlap` (route-stability across a set of paths),
+  `leg_metrics`, `normalized_deviation_area`, `direction_check` (A→B vs B→A).
+- **Calibration**: `calibrate` — grid search of cost parameters against known
+  route legs (`evaluate_legs`, `expand_grid`); with `variants=` (e.g. from
+  `stochastic_variants`) it repeats the search over several DEMs and reports
+  how far the ranking depends on the elevation model.
 - **Grid helpers**: `xy_to_rowcol`, `check_/assert_regular_geotransform`,
   `check_/assert_grids_aligned`.
 - **Utilities**: `estimate_conductance_bytes`, `format_bytes`,

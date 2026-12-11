@@ -9,11 +9,13 @@ abstract: >-
   least-cost paths (LCP), least-cost corridors (LCC), From-Everywhere-To-
   Everywhere (FETE), Randomized Shortest Paths, circuit-theory connectivity,
   multi-criteria cost surfaces, accessibility / cost catchments, sensitivity
-  analysis, and route validation (Path Deviation Index + buffer overlap). It
-  implements ten cost functions (Tobler on/off-path, Herzog, Naismith, Llobera
-  & Sluckin, Irmischer & Clarke, Minetti, load-aware Pandolf, and wheeled /
-  pack-animal critical-slope presets) plus an interactive map-click tool for
-  point-to-point LCP. Built on the numpy/scipy geostack bundled with QGIS, it
+  analysis, route validation (Path Deviation Index, buffer overlap, batch
+  validation against reference routes) and cost-model calibration. It
+  implements eleven cost functions (Tobler on/off-path, Herzog, Naismith,
+  Llobera & Sluckin, Irmischer & Clarke, Minetti, load-aware Pandolf, wheeled /
+  pack-animal critical-slope presets, and Herzog's symmetric vehicle function),
+  user-defined cost formulas and slope-cost tables, plus an interactive
+  map-click tool for point-to-point LCP. Built on the numpy/scipy geostack bundled with QGIS, it
   requires no external pip dependencies. The pure-numerics core is also
   published as the `itinera` PyPI library. Itinera is a from-scratch
   reimplementation of the core ideas of the R package leastcostpath
@@ -25,8 +27,8 @@ authors:
     email: patrick.leiverkus@uni-oldenburg.de
     affiliation: "Carl von Ossietzky Universität Oldenburg"
     orcid: "https://orcid.org/0009-0006-2308-8297"
-version: "0.15.0"
-date-released: "2026-12-01"
+version: "0.16.0"
+date-released: "2026-12-11"
 license: GPL-3.0-only
 repository-code: "https://github.com/leiverkus/itinera"
 url: "https://github.com/leiverkus/itinera"
