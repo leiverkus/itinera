@@ -71,6 +71,11 @@ these are in [`references.bib`](references.bib).
   their domain-calibrated models — and min-max normalisation makes the composite
   **extent-dependent** (the same input value maps to a different cost under a
   different clip; pre-normalise to fixed ranges for extent-stable results).
+  The third method, **additive penalties** (`method="additive"`,
+  `1 + Σ wᵢ·(rᵢ − 1)` on the raw values), follows Manière, Crépy & Redon
+  (2021), below, whose camel model adds a navigation and a terrain multiplier
+  (navigation + terrain − 1). It does not normalise, so calibrated values keep
+  their meaning and the result does not depend on the extent.
 
 - **Wheeled & pack-animal critical-slope costs** (`wheeled`, `pack_animal`) —
   **experimental Itinera heuristics, not calibrated published functions.**
@@ -106,8 +111,9 @@ these are in [`references.bib`](references.bib).
   invariant. Applied to Roman roads by Parcero-Oubiña et al. (2019, 2023), as
   above.
 
-- **Slope-cost table and batch route validation** (`slope_table`,
-  `leg_metrics`, *Validate against reference routes*)
+- **Slope-cost table, batch route validation and calibration** (`slope_table`,
+  `leg_metrics`, `calibrate`, *Validate against reference routes*, *Calibrate
+  cost model*)
   Manière, L., Crépy, M. & Redon, B. (2021). Building a Model to Reconstruct
   the Hellenistic and Roman Road Networks of the Eastern Desert of Egypt, a
   Semi-Empirical Approach Based on Modern Travelers' Itineraries. *Journal of
@@ -116,6 +122,19 @@ these are in [`references.bib`](references.bib).
   historical itinerary legs and validated on 50 more; fit measured as the
   *normalized deviation area* (area between paths / reference length). The
   example table in `docs/examples/` reproduces their Appendix A (CC-BY 4.0).
+  Their slope costs and terrain/navigation weights were adjusted "by a process
+  of trial and error" (p. 24); Itinera's calibration automates this as a grid
+  search over cost parameters, penalty-raster weights or the cost function,
+  ranked on the training legs and reported, not ranked, on the validation
+  legs. As they stress, calibrated values are relative weights for the region
+  they were fitted to.
+
+- **Direction check** (`direction_check`)
+  Herzog, I. (2014), as above, sect. 5.1.4 — notes that a symmetric vehicle
+  function is "only appropriate if bi-directional routes are considered"; the
+  converse is that with an anisotropic function the path A→B and B→A must be
+  compared for roads used both ways. The check computes both and reports their
+  divergence with the validation metrics below (PDI, buffer overlap).
 
 - **Accessibility / cost catchment** (`accessibility`)
   Verhagen et al. (2019), as above — "movement potential" surfaces (Llobera's
@@ -214,6 +233,20 @@ these are in [`references.bib`](references.bib).
   synthesis (Dietrich & Newsam circulant embedding) — no `gstat` dependency, just
   `scipy.fft`. A fast Gaussian-filter approximation is retained as an option.
   Uncertainty propagation into LCP results follows Lewis (2021), as above.
+
+- **Validation and calibration over DEM variants** (`stochastic_variants`,
+  `legs_over_variants`, `calibrate(..., variants=)`)
+  Lewis, J. (2024). Explaining Known Past Routes, Underdetermination, and the
+  Use of Multiple Cost Functions. *Journal of Archaeological Method and
+  Theory* 31(3): 854–874. doi:10.1007/s10816-023-09621-w. — Several cost
+  functions can reproduce a known route about equally well, so a match does
+  not single out one hypothesis. With few reference legs, which function fits
+  best can also change with small changes of the DEM; Itinera therefore
+  repeats validation and calibration over stochastic DEM realisations (the
+  error fields above; Hunter & Goodchild 1997; Lewis 2021) or alternative
+  DEMs and reports the spread of the fit and how often each candidate ranks
+  first. This is an Itinera addition prompted by a check on Roman roads in the
+  Negev, not a method taken from these papers.
 
 - **Path Deviation Index (PDI)**
   Jan, O., Horowitz, A. J. & Peng, Z.-R. (2000). Using Global Positioning System
