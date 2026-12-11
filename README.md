@@ -12,9 +12,10 @@
 ![dependencies: numpy · scipy · GDAL](https://img.shields.io/badge/deps-numpy%20%C2%B7%20scipy%20%C2%B7%20GDAL-orange)
 
 Anisotropic least-cost path, corridor (LCC), From-Everywhere-To-Everywhere
-(FETE), stochastic (probabilistic) paths, sensitivity analysis and route
-validation (Path Deviation Index + buffer overlap) for QGIS — built for
-archaeological movement modelling.
+(FETE), stochastic (probabilistic) paths, sensitivity analysis, route
+validation (Path Deviation Index, buffer overlap, batch validation against
+known routes) and cost-model calibration for QGIS — built for archaeological
+movement modelling.
 
 No external pip packages required: the numerics use **numpy** and **scipy**,
 both bundled with QGIS. Raster I/O uses **GDAL** (also bundled).
@@ -38,7 +39,7 @@ both bundled with QGIS. Raster I/O uses **GDAL** (also bundled).
 | Sensitivity analysis (cost fn × connectivity) | Processing | working |
 | PDI validation | Processing | working |
 | Buffer-overlap validation | Processing | working |
-| Batch validation against reference routes (optionally over several DEMs) | Processing | working |
+| Validate against reference routes (batch; optionally over several DEMs) | Processing | working |
 | Calibrate cost model against reference routes (optionally over several DEMs) | Processing | working |
 | Resample DEM (block mean) | Processing | working |
 | DEM error realisation | Processing | working |
@@ -75,14 +76,18 @@ anisotropy. Paths are solved with `scipy.sparse.csgraph.dijkstra`.
   wetness, land cover, viewshed masks) into one friction multiplier — each
   min-max normalised, optionally inverted, weighted, and combined by a weighted
   sum or product; NoData → impassable. Note min-max normalisation makes the
-  result **extent-dependent**. Feed it into the slope tools as the
-  barrier/multiplier raster.
+  result **extent-dependent**. A third method, **additive penalties**
+  (`1 + Σ wᵢ·(rᵢ − 1)`), takes each layer as a multiplier (1 = neutral) without
+  normalising, so calibrated values keep their meaning and the result does not
+  depend on the extent (Manière et al. 2021). Feed the result into the slope
+  tools as the barrier/multiplier raster.
 - **Accessibility / cost catchment** (Verhagen 2019): cost-distance from source
   point(s) — a movement-potential surface — plus an optional catchment mask
   (reachable within a cost budget) and isochrone bands.
-- **Barrier / multiplier**: an optional raster on the slope-based algorithms
-  (slope cost surface, LCP, LCC, FETE) scales edge cost by the mean of its two
-  cells (>1 discourages, <1 prefers known roads); NoData/≤0 cells are
+- **Barrier / multiplier**: an optional raster on every slope-based algorithm
+  (cost surface, LCP, stochastic LCP, LCC, FETE, RSP, circuit theory,
+  accessibility, sensitivity, direction check, validation, calibration) scales
+  edge cost by the mean of its two cells (>1 discourages, <1 prefers known roads); NoData/≤0 cells are
   impassable (cliffs, deep wadis).
 - **Direction check**: computes the least-cost path A→B and the path back
   B→A and reports how far they diverge (cost ratio, shared cells, buffer
@@ -103,7 +108,8 @@ anisotropy. Paths are solved with `scipy.sparse.csgraph.dijkstra`.
   realisation can sample a cost function from a weighted set and jitter its
   parameters. An optional **convergence criterion** (stabilisation or precision)
   stops the Monte-Carlo loop early once the corridor has settled, reporting the
-  live metric. Set a seed for reproducibility.
+  live metric. Set a seed for reproducibility. Optionally every realisation's
+  path is written out, for per-realisation statistics.
 - **Randomized shortest paths (RSP)** (Panzacchi 2015; van Etten 2017): a single
   parameter θ tunes between the least-cost path (θ→∞) and the random-walk /
   circuit current density (θ→0), with realistic exploratory movement in between.
@@ -115,9 +121,24 @@ anisotropy. Paths are solved with `scipy.sparse.csgraph.dijkstra`.
   and **barriers / restoration** (McRae 2012 moving-window improvement score).
   Circuit theory is undirected, so the conductance is symmetrised — for the
   anisotropic current use RSP at small θ.
+- **Validate against reference routes (batch)**: for every leg of a reference
+  layer (e.g. stages of an itinerary, known road sections) the least-cost path
+  between its ends is compared with the leg — PDI, **normalized deviation
+  area** (area / reference length; Manière et al. 2021), buffer overlap and
+  length difference — with median and quartiles per set (e.g. training /
+  validation).
+- **Calibrate cost model** (after Manière et al. 2021): a grid search over
+  cost-function parameters, the weights of additive penalty rasters, or the
+  cost function itself. Candidates are ranked on the training legs; the
+  validation legs are scored but not used for ranking, since the best of many
+  training fits is optimistic.
+- **Over several DEMs**: with few legs, a fit or a ranking can hinge on details
+  of the DEM. Validation and calibration can repeat the run over stochastic
+  DEM realisations or alternative DEMs and report the spread of the fit and
+  the share of DEMs in which each candidate comes first.
 
-Cost functions included (eleven, plus a user formula and a slope-cost table): Tobler (on/off-path), Herzog, Naismith,
-Llobera & Sluckin, **Irmischer & Clarke** (GPS-calibrated speed), **Minetti**
+Cost functions included (eleven, plus a user formula and a slope-cost
+table): Tobler (on/off-path), Herzog, Naismith, Llobera & Sluckin, **Irmischer & Clarke** (GPS-calibrated speed), **Minetti**
 (cost of transport), **Pandolf** (load-aware metabolic rate with the
 Santee/Yokota downhill correction), and the movement-mode presets **Wheeled**
 (cart) and **Pack animal** — **experimental Itinera heuristics** (anisotropic
