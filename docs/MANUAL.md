@@ -5,8 +5,9 @@ route reconstruction: least-cost paths (LCP), corridors (LCC),
 From-Everywhere-To-Everywhere (FETE), probabilistic (stochastic) paths,
 randomized shortest paths (RSP), circuit-theory connectivity (current density,
 pinch points, barriers), multi-criteria composite friction, sensitivity
-analysis, and route validation
-(Path Deviation Index + buffer overlap). It is a from-scratch reimplementation of
+analysis, route validation (Path Deviation Index, buffer overlap, batch
+validation against known routes) and cost-model calibration, optionally
+repeated over several DEMs. It is a from-scratch reimplementation of
 the core ideas of the R package `leastcostpath` (J. Lewis) on the Python
 geostack bundled with QGIS — **no external pip packages**.
 
@@ -20,7 +21,7 @@ Literature for every method is in [REFERENCES.md](REFERENCES.md) /
 3. [Data requirements](#3-data-requirements)
 4. [Algorithm reference](#4-algorithm-reference)
 5. [Interactive map tool](#5-interactive-map-tool)
-6. [Worked example](#6-worked-example)
+6. [Worked examples](#6-worked-examples)
 7. [Performance & memory](#7-performance--memory)
 8. [Troubleshooting](#8-troubleshooting)
 
@@ -58,7 +59,8 @@ Literature for every method is in [REFERENCES.md](REFERENCES.md) /
   by swapping origin and destination — and report the difference rather than
   a single path.
 
-- **Cost functions.** Each maps `(slope, distance) → cost` (thirteen available, the last two user-defined):
+- **Cost functions.** Each maps `(slope, distance) → cost` (thirteen available,
+  the last two user-defined):
   | Key | Reference | Cost type | Direction |
   |---|---|---|---|
   | Tobler / Tobler off-path | Tobler 1993 | travel time | uphill costlier; max speed on gentle downhill |
@@ -239,8 +241,9 @@ run from the Toolbox, the graphical modeller, the Python console, or
   them). To reproduce the Manière model, combine the two rasters this way and
   use the result as the multiplier raster together with the *Slope-cost table*
   cost function and `docs/examples/slope_table_maniere2021_camel.csv`.
-- **Output → chain it**: feed the result into *Least-cost path* / *Corridor* /
-  *FETE* as the **barrier / multiplier** raster, or into the *Friction cost
+- **Output → chain it**: feed the result into any algorithm with a **barrier /
+  multiplier** raster (*Least-cost path*, *Corridor*, *FETE*, *Validate against
+  reference routes*, *Calibrate cost model*, …), or into the *Friction cost
   surface* as the **friction** raster.
 
 ### Accessibility / cost catchment
@@ -306,8 +309,9 @@ run from the Toolbox, the graphical modeller, the Python console, or
 - **Cost-model uncertainty** (Herzog 2022 — no universal best model): select
   **several** cost functions and each iteration samples one (uniformly or by the
   given weights); set a **parameter jitter** (±fraction) to perturb the Pandolf
-  mass/load/terrain — and the critical slopes, if set — each iteration. The corridor then integrates *which-function*
-  and *which-parameters* uncertainty alongside the DEM error.
+  mass/load/terrain — and the critical slopes, if set — each iteration. The
+  corridor then integrates *which-function* and *which-parameters* uncertainty
+  alongside the DEM error.
 - **Notes**: set RMSE > 0 to model DEM error. The **error model** is a variogram
   Gaussian random field — *Exponential* (default), *Spherical* or *Gaussian* —
   with an optional **nugget** (the fraction of error that is spatially
@@ -457,7 +461,9 @@ run from the Toolbox, the graphical modeller, the Python console, or
   configuration: length, total cost, cell count, reachability), an optional
   **individual-paths** line layer, and a **route-stability** value — the mean
   pairwise buffer-overlap across the reachable paths (100 % = all routes agree).
-- **Tip**: limit the selection to keep the full 8 × 3 sweep fast on large DEMs.
+- **Tip**: the default sweep is every built-in cost function (not the custom
+  formula or the slope-cost table) × all three connectivities, i.e. 11 × 3 = 33
+  runs; limit the selection to keep it fast on large DEMs.
 
 ### PDI validation
 - **Purpose**: quantify how far a modelled path deviates from a known reference
@@ -598,7 +604,9 @@ as a memory layer. Use **Interactive LCP settings…** to choose the cost functi
 and neighbourhood (defaults: Tobler, 8-neighbour). The graph is cached between
 clicks and rebuilt only when the DEM or the settings change.
 
-## 6. Worked example
+## 6. Worked examples
+
+### A probabilistic corridor
 
 A probabilistic corridor between two sites, accounting for DEM error:
 
@@ -618,6 +626,22 @@ A probabilistic corridor between two sites, accounting for DEM error:
 For large DEMs, run **Resample DEM (block mean)** (e.g. factor 2–4) first, or
 clip to the study area.
 
+### Calibrating a vehicle model against known roads
+
+1. Prepare a line layer of known road sections, each digitised from start to
+   end, with a field such as `leg_set` = `training` / `validation` (keep whole
+   roads in one set).
+2. *Itinera → Validation → Calibrate cost model against reference routes*:
+   DEM, the legs, **Set field** = `leg_set`, **Cost function** = Herzog
+   vehicle, and as **Parameter grid**:
+   `critical_slope = 0.06, 0.08, 0.10, 0.12, 0.15`.
+3. Run and open the results table. Read the validation columns
+   (`valid_median`, `valid_nda_km2_km`), not only the rank, which comes from
+   the training legs.
+4. With few legs, rerun with **Stochastic DEM realisations** = 20 (advanced;
+   RMSE and range to suit the DEM). If `train_dem_first_pct` of the winner is
+   well below 100 %, the neighbouring values fit about as well.
+
 ## 7. Performance & memory
 
 - The whole graph is held in RAM: roughly `cells × neighbours` edges. The
@@ -627,6 +651,11 @@ clip to the study area.
   vs 8.
 - FETE is O(points²) and the stochastic tool is O(iterations); start small and
   scale up.
+- *Calibrate cost model* builds one matrix per candidate and runs every leg on
+  it, so its runtime grows with candidates × legs × DEM size; repeated over
+  several DEMs it grows again with their number (main DEM + variants). On a
+  0.5 M-cell DEM with 18 legs, three candidates took about 20 s on one DEM and
+  about 160 s with six realisations. Try a coarse grid and few DEMs first.
 
 ## 8. Troubleshooting
 
@@ -637,7 +666,7 @@ clip to the study area.
 | "… is outside the DEM extent" | The point falls off the DEM. Check it really lies over the DEM (CRS is handled automatically). |
 | Point seems snapped to the DEM edge | Fixed in v0.2.2 — update if older. |
 | QGIS runs out of memory / very slow | DEM too large: clip or *Resample DEM (block mean)*; reduce neighbourhood to 8 or 4. |
-| "… lies in an impassable cell (row …, col …)" | The point is on NoData or a barrier cell. Move it, or enable *Move points in impassable cells to the nearest passable cell* (Least-cost path). |
+| "… lies in an impassable cell (row …, col …)" | The point (or leg end) is on NoData or a barrier cell. Move it, or enable *Move points in impassable cells to the nearest passable cell* (in LCP, stochastic LCP, LCC, FETE, RSP, direction check, validation and calibration). |
 | "Elevations range from … outside the terrestrial range" | Wrong vertical units (cm, dm, feet) or a wrongly applied scale/offset. Fix the DEM's units. |
 | "… carries a scale factor … does NOT apply it" | Check whether the raw values or the scaled values are metres for your product (GEDTM30 v1.2: raw values are metres). |
 | Stochastic corridor broad and noisy | Several cost functions selected — Tobler is preselected and stays in the mix unless unticked (see the log warning). |
@@ -645,6 +674,16 @@ clip to the study area.
 | "… is in a geographic CRS (… degrees)" | The DEM is in degrees (e.g. EPSG:4326). Reproject it to a projected CRS in metres (e.g. UTM) with *Warp*. |
 | "Cell size … looks like degrees, not metres" | The pixel size is in degrees although the CRS says metres (CRS assigned, not reprojected). Reproject the original DEM with *Warp*. |
 | Path avoids all relief, crosses sea or lakes | Typical of a degree grid read as metres (slopes ~1e5 too steep). Check CRS and cell size as above. |
+| Slope-cost table: "expected exactly two values" / "not two numbers" | A row is not `slope, cost`, or uses a decimal comma. Use a decimal point. |
+| Slope-cost table: "must cover flat ground (slope 0)" | Add a row for slope 0. Other checks: at least two rows, no duplicate slopes, all costs > 0. |
+| Calibration: "unknown parameter …" | A key in the parameter grid is misspelt or not calibratable; the message lists the allowed keys. `cost_fn` takes registry keys (`tobler`, `herzog_vehicle`, …). |
+| Calibration: "the grid has … combinations (> 1000)" | Use fewer values per parameter, or calibrate in two steps (coarse, then fine). |
+| Calibration: "No validation legs" | Without a set field (or with no leg outside the training value) every leg trains. Hold back some legs to test the result. |
+| "Choose either stochastic DEM realisations or alternative DEMs" | Set the number of realisations to 0 or clear the alternative DEMs. |
+| "Stochastic DEM realisations need a DEM vertical RMSE > 0" | Set the RMSE of the realisations. |
+| "Leg(s) … cannot be used on every DEM" | These legs fall outside, or on NoData of, one of the alternative DEMs; they are left out of the whole run. |
+| "The best candidate is first … in only …% of the DEM variants" | The ranking depends on the elevation model; read the candidates near the top as equally good. |
+| "The simulated error raises the mean slope by …" | The RMSE is high or the range short for this DEM; check both against its stated accuracy. |
 
 ---
 
