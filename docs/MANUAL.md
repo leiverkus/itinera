@@ -502,6 +502,8 @@ run from the Toolbox, the graphical modeller, the Python console, or
   sections are better left out. The method shows how well a model fits — not
   that it is right; a model tuned to the training legs must be judged on the
   validation legs.
+- **Over several DEMs** (advanced, off by default): see *Is the result
+  robust against the DEM?* below.
 
 ### Calibrate cost model against reference routes
 - **Purpose**: find the parameter values that best reproduce known legs —
@@ -537,6 +539,46 @@ run from the Toolbox, the graphical modeller, the Python console, or
   winner. Keep the grid small (runtime grows with candidates × legs × DEM
   size; try a coarse grid first) and treat the calibrated values as relative
   weights for the region and legs they were fitted to.
+
+### Is the result robust against the DEM?
+*Validate against reference routes* and *Calibrate cost model* both work on one
+DEM. On real terrain several routes often cost almost the same, and a small
+change of the DEM (another resampling, a grid shifted by half a cell, noise
+within its vertical accuracy) can switch a path from one to the other. With few
+legs the median fit and the ranking of cost models then change too. Both
+algorithms can therefore repeat the run over several DEMs (advanced
+parameters). Use **one** of:
+
+- **Stochastic DEM realisations**: number of realisations (0 = off; e.g. 20–50)
+  with a simulated vertical error. Set the **RMSE** and the **autocorrelation
+  range** to suit the DEM; error model, nugget and seed work as in *Stochastic
+  least-cost path*. Without a seed one is drawn and logged.
+- **Alternative DEMs**: one or more rasters of the same area in the same CRS,
+  e.g. the DEM resampled by another method or on a shifted grid. They may have
+  another grid; barrier and penalty rasters must then fit every DEM, or the run
+  stops. The main DEM counts as the first variant. Legs that cannot be used on
+  every DEM are left out with a warning.
+
+All candidates of a calibration see the same DEMs, so they are compared pairwise.
+
+**Extra output.** *Validate*: the log gives each set's median as mean and 5th–95th
+percentile over the DEMs. Each path carries `dem_n`, `nda_dem_mean`,
+`nda_dem_med`, `nda_dem_p05` and `nda_dem_p95` (the leg's NDA in km²/km over the
+DEMs). An optional table lists all metrics per leg and DEM (`variant`, `leg_fid`).
+*Calibrate*: candidates are ranked by the **mean over the DEMs of the training
+median** instead of the main DEM alone. New columns for both sets, in the unit
+of the fit measure: `…_dem_mean`, `…_dem_p05`, `…_dem_p95`; `…_dem_first_pct`, the
+share of DEMs in which the candidate is the best one on that set (ties shared);
+and `…_dem_missing`, leg results without a path. The other columns and the best
+paths still refer to the main DEM.
+
+**Reading it.** A best candidate that comes first in, say, half of the DEMs is
+not better than the runner-up; the log warns below 90 %. A high share only says
+that the ranking survives changes of the DEM. It does not make up for few legs,
+or for legs that all lie on one road. Simulated error also **roughens** the
+terrain: the log gives the mean slope before and after and warns above +25 %.
+The fit then partly measures how a model copes with rough terrain. Runtime grows
+with the number of DEMs.
 
 ### Resample DEM (block mean)
 - **Purpose**: downsample a large DEM by an integer factor (NoData-aware block

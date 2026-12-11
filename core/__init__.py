@@ -46,6 +46,7 @@ from .direction import direction_check
 from .calibration import (
     calibrate, parse_grid_spec, expand_grid, evaluate_legs, CalibrationError,
 )
+from .dem_variants import stochastic_variants, legs_over_variants
 from .slope_table import (
     parse_slope_table, make_slope_table_cost, SlopeTableError,
 )
@@ -98,6 +99,8 @@ __all__ = [
     # calibration against reference legs
     "calibrate", "parse_grid_spec", "expand_grid", "evaluate_legs",
     "CalibrationError",
+    # validation / calibration over DEM variants
+    "stochastic_variants", "legs_over_variants",
     # direction check (forward vs reverse path)
     "direction_check",
     # snapping points to passable cells

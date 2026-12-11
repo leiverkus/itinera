@@ -45,6 +45,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   typo cannot silently drop out. *Validate against reference routes* now
   uses the same `evaluate_legs` (no duplicated path logic) and a shared leg
   reader (`algorithms/_legs.py`).
+- **Validation and calibration over several DEMs.** *Validate against
+  reference routes* and *Calibrate cost model* can repeat the run over
+  stochastic realisations of the DEM (simulated, spatially correlated vertical
+  error) or over alternative DEM rasters (e.g. resampled differently or on a
+  shifted grid). Validation reports the spread of each set's median fit and of
+  each leg's NDA, with an optional table per leg and DEM. Calibration ranks
+  candidates by the mean of the training median over the DEMs and reports
+  its spread and the share of DEMs in which each candidate comes first. The log
+  warns when the winner depends on the DEM and when the simulated error
+  roughens the terrain noticeably. Off by default; results without the option
+  are unchanged. Prompted by a check on Roman roads in the Negev, where
+  resampling the DEM or shifting its grid changed the ranking of cost
+  functions. New `core/dem_variants.py` (`stochastic_variants`,
+  `legs_over_variants`) and `calibrate(..., variants=, n_variants=)`.
 - **Composite friction: additive penalties on raw values** — a third
   combination method, `friction = 1 + Σ wᵢ·(rᵢ − 1)`, without min–max
   normalisation: each layer is a multiplier (1 = neutral) adding its weighted

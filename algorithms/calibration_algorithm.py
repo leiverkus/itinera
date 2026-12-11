@@ -33,6 +33,7 @@ from ._raster_params import (
 from ._points import make_transform, add_snap_params, make_point_resolver
 from ._legs import read_legs
 from ._cost_params import add_cost_params, read_cost_params
+from ._dem_variants import add_dem_variant_params, read_dem_variants
 
 _OBJECTIVE_KEYS = ["nda", "pdi", "overlap"]
 _OBJECTIVE_LABELS = ["Median normalized deviation area (lower is better)",
@@ -45,6 +46,10 @@ _STATS = [("n", "n"), ("missing", "missing"), ("median", "median"),
           ("q1", "q1"), ("q3", "q3"),
           ("nda_km2_km", "median_nda_m"), ("overlap", "median_overlap_pct"),
           ("pdi", "median_pdi")]
+
+# The same over DEM variants (spread of the set's median; share ranked first).
+_VARIANT_STATS = [("mean", "mean"), ("p05", "p05"), ("p95", "p95"),
+                  ("first_pct", "first"), ("missing", "missing")]
 
 # Per-leg fields of the best model's paths.
 _LEG_FIELDS = [("ref_len_m", "reference_length"),
@@ -112,6 +117,7 @@ class CalibrationAlgorithm(QgsProcessingAlgorithm):
             type=QgsProcessingParameterNumber.Double,
             defaultValue=100.0, minValue=0.000001))
         add_snap_params(self)
+        add_dem_variant_params(self)
         self.addParameter(QgsProcessingParameterFeatureSink(
             self.OUTPUT, "Calibration results (ranked)",
             QgsProcessing.TypeVector))
@@ -140,46 +146,69 @@ class CalibrationAlgorithm(QgsProcessingAlgorithm):
         multiplier = load_aligned_raster(
             self.parameterAsRasterLayer(parameters, self.MULTIPLIER, context),
             grid, dem_layer.crs(), "Fixed multiplier raster")
-        penalty = [
-            load_aligned_raster(layer, grid, dem_layer.crs(),
-                                "Penalty raster %d" % (i + 1))
-            for i, layer in enumerate(self.parameterAsLayerList(
-                parameters, self.PENALTY_LAYERS, context))]
+
+        def read_penalty(grid_):
+            return [
+                load_aligned_raster(layer, grid_, dem_layer.crs(),
+                                    "Penalty raster %d" % (i + 1))
+                for i, layer in enumerate(self.parameterAsLayerList(
+                    parameters, self.PENALTY_LAYERS, context) or [])]
+
+        penalty = read_penalty(grid)
 
         spec = parse_grid_spec(
             self.parameterAsString(parameters, self.GRID, context),
             n_layers=len(penalty))
         candidates = expand_grid(spec)
 
-        # Passability for moving leg ends: the base model (uncalibrated
-        # values, penalty weights 1). Candidates may differ at the margins.
-        warn_if_large(grid, nb, feedback)
-        base_mult = None
-        if penalty:
-            base_mult = composite_friction(penalty, method="additive")
-        if multiplier is not None:
-            base_mult = (multiplier if base_mult is None
-                         else base_mult * multiplier)
         base_fn = cf.COST_FUNCTIONS[spec["cost_fn"][0]
                                     if "cost_fn" in spec else fn_key]
-        base_matrix, rows, cols = build_conductance(
-            grid.array, grid.cellsize, base_fn, neighbours=nb,
-            multiplier=base_mult, cost_params=base_params)
-        resolve = make_point_resolver(
-            self, parameters, context, base_matrix, cols, grid.cellsize)
-        del base_matrix
-
         xform = make_transform(
             legs_src.sourceCrs(), dem_layer.crs(), context.transformContext())
-        legs = read_legs(legs_src, grid, cols, xform, resolve, feedback,
-                         set_field=set_field,
-                         train_value=train_value if set_field else None)
+
+        def legs_on(grid_, multiplier_, penalty_):
+            """Read the legs on one DEM grid.
+
+            Passability for moving leg ends comes from the base model
+            (uncalibrated values, penalty weights 1). Candidates may differ
+            at the margins.
+            """
+            warn_if_large(grid_, nb, feedback)
+            mult = None
+            if penalty_:
+                mult = composite_friction(penalty_, method="additive")
+            if multiplier_ is not None:
+                mult = multiplier_ if mult is None else mult * multiplier_
+            base_matrix, _, cols = build_conductance(
+                grid_.array, grid_.cellsize, base_fn, neighbours=nb,
+                multiplier=mult, cost_params=base_params)
+            resolve = make_point_resolver(
+                self, parameters, context, base_matrix, cols, grid_.cellsize)
+            return read_legs(legs_src, grid_, cols, xform, resolve, feedback,
+                             set_field=set_field,
+                             train_value=train_value if set_field else None)
+
+        def prepare(vgrid):
+            mult = load_aligned_raster(
+                self.parameterAsRasterLayer(
+                    parameters, self.MULTIPLIER, context),
+                vgrid, dem_layer.crs(), "Fixed multiplier raster")
+            layers = read_penalty(vgrid)
+            return {"legs": legs_on(vgrid, mult, layers), "multiplier": mult,
+                    "penalty_layers": layers}
+
+        legs = legs_on(grid, multiplier, penalty)
+        legs, variants, n_var = read_dem_variants(
+            self, parameters, context, feedback, grid, dem_layer.crs(), legs,
+            prepare)
         n_train = sum(1 for leg in legs if leg["set"] == "train")
         n_valid = len(legs) - n_train
         feedback.pushInfo(
-            "%d candidate(s) × %d training + %d validation leg(s); ranking by "
-            "%s on the training legs …"
-            % (len(candidates), n_train, n_valid, objective))
+            "%d candidate(s) × %d training + %d validation leg(s)%s; ranking "
+            "by %s on the training legs …"
+            % (len(candidates), n_train, n_valid,
+               " × (main DEM + %d DEM variants)" % n_var if n_var else "",
+               objective))
         if not n_valid:
             feedback.pushWarning(
                 "No validation legs: the best training fit is optimistic. "
@@ -194,7 +223,8 @@ class CalibrationAlgorithm(QgsProcessingAlgorithm):
             grid.array, grid.gt, fn_key, legs, candidates,
             base_params=base_params, neighbours=nb, multiplier=multiplier,
             penalty_layers=penalty or None, objective=objective,
-            buffer_distance=buffer_m, progress=progress)
+            buffer_distance=buffer_m, progress=progress,
+            variants=variants, n_variants=n_var)
 
         outputs = {self.OUTPUT: self._write_results(
             parameters, context, spec, results)}
@@ -216,11 +246,39 @@ class CalibrationAlgorithm(QgsProcessingAlgorithm):
                    best["valid"]["q3"], best["valid"]["n"],
                    best["valid"]["missing"]))
 
+        if best["variants"] is not None:
+            self._log_variants(results, metric_name, feedback)
+
         paths_id = self._write_best_paths(
             parameters, context, dem_layer.crs(), legs, best)
         if paths_id is not None:
             outputs[self.BEST_PATHS] = paths_id
         return outputs
+
+    @staticmethod
+    def _log_variants(results, metric_name, feedback):
+        n = results[0]["variants"]["n"]
+        feedback.pushInfo(
+            "Over %d DEM variant(s), %s as mean [5th–95th percentile] and "
+            "share of the variants ranked first:" % (n, metric_name))
+        for r in results[:10]:
+            for name, label in (("train", "training"),
+                                ("valid", "validation")):
+                v = r["variants"][name]
+                if v["n"]:
+                    feedback.pushInfo(
+                        "  %s — %s: %.4g [%.4g–%.4g], first in %.0f %%"
+                        % (r["label"], label, v["mean"], v["p05"], v["p95"],
+                           100 * v["first"]))
+        if len(results) > 10:
+            feedback.pushInfo("  … (%d more in the results table)"
+                              % (len(results) - 10))
+        if len(results) > 1 and results[0]["variants"]["train"]["first"] < 0.9:
+            feedback.pushWarning(
+                "The best candidate is first on the training legs in only "
+                "%.0f %% of the DEM variants: the ranking depends on the "
+                "elevation model."
+                % (100 * results[0]["variants"]["train"]["first"]))
 
     def _write_results(self, parameters, context, spec, results):
         fields = QgsFields()
@@ -233,6 +291,14 @@ class CalibrationAlgorithm(QgsProcessingAlgorithm):
             for name, _ in _STATS:
                 ftype = _FIELD_INT if name in ("n", "missing") else _FIELD_DOUBLE
                 fields.append(QgsField("%s_%s" % (prefix, name), ftype))
+        with_variants = results[0]["variants"] is not None
+        if with_variants:
+            fields.append(QgsField("dem_n", _FIELD_INT))
+            for prefix in ("train", "valid"):
+                for name, _ in _VARIANT_STATS:
+                    fields.append(QgsField(
+                        "%s_dem_%s" % (prefix, name),
+                        _FIELD_INT if name == "missing" else _FIELD_DOUBLE))
         (sink, dest_id) = self.parameterAsSink(
             parameters, self.OUTPUT, context, fields, QgsWkbTypes.NoGeometry)
         for r in results:
@@ -246,6 +312,18 @@ class CalibrationAlgorithm(QgsProcessingAlgorithm):
                         value = value / 1000.0
                     attrs.append(int(value) if name in ("n", "missing")
                                  else float(value))
+            if with_variants:
+                attrs.append(r["variants"]["n"])
+                for prefix in ("train", "valid"):
+                    v = r["variants"][prefix]
+                    for name, key in _VARIANT_STATS:
+                        if name == "missing":
+                            attrs.append(int(v[key]))
+                        elif not v["n"]:
+                            attrs.append(None)
+                        else:
+                            attrs.append(float(v[key]) * (
+                                100.0 if name == "first_pct" else 1.0))
             feat = QgsFeature(fields)
             feat.setAttributes(attrs)
             sink.addFeature(feat)
@@ -313,11 +391,19 @@ class CalibrationAlgorithm(QgsProcessingAlgorithm):
                 "validation statistics) and, optionally, the best candidate's "
                 "paths with per-leg metrics. Candidates that leave a training "
                 "leg without a path rank last. Leg ends in impassable cells "
-                "are judged with the base model.\n\nThe best training fit is "
+                "are judged with the base model."
+                "\n\nWith few legs the ranking can depend on details of the "
+                "DEM. The advanced options repeat the calibration on "
+                "stochastic realisations of the DEM (simulated vertical "
+                "error) or on alternative DEMs; candidates are then ranked by "
+                "the mean of the training median over these DEMs, and the "
+                "*_dem_* columns give its spread and the share of DEMs in "
+                "which a candidate ranks first."
+                "\n\nThe best training fit is "
                 "optimistic — judge it on the validation legs, keep the grid "
                 "small, and treat the calibrated values as relative weights "
                 "for the region and legs they were fitted to. Runtime grows "
-                "with candidates × legs × DEM size.")
+                "with candidates × legs × DEM size × number of DEMs.")
 
     def createInstance(self):
         return CalibrationAlgorithm()

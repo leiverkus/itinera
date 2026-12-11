@@ -31,6 +31,7 @@ else:
 
 from ..core.conductance import build_conductance
 from ..core.calibration import evaluate_legs
+from ..core.dem_variants import legs_over_variants, spread
 from ..core.validation import summarise
 from ..core import cost_functions as cf
 from ._raster_params import (
@@ -39,6 +40,7 @@ from ._raster_params import (
 from ._points import make_transform, add_snap_params, make_point_resolver
 from ._legs import read_legs
 from ._cost_params import add_cost_params, read_cost_params
+from ._dem_variants import add_dem_variant_params, read_dem_variants
 
 # (output field, leg_metrics key) for the per-leg metrics, in output order.
 _METRICS = [("ref_len_m", "reference_length"),
@@ -55,6 +57,10 @@ _SUMMARY = [("nda_km2_per_km", "normalized deviation area [km²/km]"),
             ("overlap_pct", "buffer overlap [%]"),
             ("length_diff", "length difference LCP - reference [m]")]
 
+# Per-leg spread of the NDA [km²/km] over the DEM variants.
+_VARIANT_FIELDS = ["nda_dem_mean", "nda_dem_med", "nda_dem_p05",
+                   "nda_dem_p95"]
+
 
 class RouteValidationAlgorithm(QgsProcessingAlgorithm):
     DEM = "DEM"
@@ -65,6 +71,7 @@ class RouteValidationAlgorithm(QgsProcessingAlgorithm):
     MULTIPLIER = "MULTIPLIER"
     BUFFER = "BUFFER"
     OUTPUT = "OUTPUT"
+    VARIANT_TABLE = "VARIANT_TABLE"
 
     _NEIGHBOUR_VALS = [4, 8, 16]
 
@@ -92,9 +99,14 @@ class RouteValidationAlgorithm(QgsProcessingAlgorithm):
             self.BUFFER, "Buffer distance for the overlap [m]",
             type=QgsProcessingParameterNumber.Double,
             defaultValue=100.0, minValue=0.000001))
+        add_dem_variant_params(self)
         self.addParameter(QgsProcessingParameterFeatureSink(
             self.OUTPUT, "Modelled paths with fit metrics",
             QgsProcessing.TypeVectorLine))
+        self.addParameter(QgsProcessingParameterFeatureSink(
+            self.VARIANT_TABLE, "Fit metrics per leg and DEM variant "
+            "(table, optional)",
+            QgsProcessing.TypeVector, optional=True, createByDefault=False))
 
     def processAlgorithm(self, parameters, context, feedback):
         dem_layer = self.parameterAsRasterLayer(parameters, self.DEM, context)
@@ -113,13 +125,33 @@ class RouteValidationAlgorithm(QgsProcessingAlgorithm):
             self.parameterAsRasterLayer(parameters, self.MULTIPLIER, context),
             grid, dem_layer.crs(), "Barrier/multiplier raster")
 
-        warn_if_large(grid, nb, feedback)
+        xform = make_transform(
+            legs_src.sourceCrs(), dem_layer.crs(), context.transformContext())
+
+        def build(grid_, multiplier_):
+            """Matrix and legs of the cost model on one DEM grid."""
+            warn_if_large(grid_, nb, feedback)
+            matrix_, _, cols_ = build_conductance(
+                grid_.array, grid_.cellsize, cost_fn, neighbours=nb,
+                multiplier=multiplier_, cost_params=cost_params)
+            resolve = make_point_resolver(
+                self, parameters, context, matrix_, cols_, grid_.cellsize)
+            return matrix_, read_legs(
+                legs_src, grid_, cols_, xform, resolve, feedback,
+                set_field=set_field)
+
+        def prepare(vgrid):
+            mult = load_aligned_raster(
+                self.parameterAsRasterLayer(
+                    parameters, self.MULTIPLIER, context),
+                vgrid, dem_layer.crs(), "Barrier/multiplier raster")
+            return {"legs": build(vgrid, mult)[1], "multiplier": mult}
+
         feedback.pushInfo("Building conductance matrix …")
-        matrix, rows, cols = build_conductance(
-            grid.array, grid.cellsize, cost_fn, neighbours=nb,
-            multiplier=multiplier, cost_params=cost_params)
-        resolve = make_point_resolver(
-            self, parameters, context, matrix, cols, grid.cellsize)
+        matrix, legs = build(grid, multiplier)
+        legs, variants, n_var = read_dem_variants(
+            self, parameters, context, feedback, grid, dem_layer.crs(), legs,
+            prepare)
 
         fields = QgsFields()
         fields.append(QgsField("leg_fid", _FIELD_INT))
@@ -127,19 +159,35 @@ class RouteValidationAlgorithm(QgsProcessingAlgorithm):
         fields.append(QgsField("cost", _FIELD_DOUBLE))
         for name, _ in _METRICS:
             fields.append(QgsField(name, _FIELD_DOUBLE))
+        if variants is not None:
+            fields.append(QgsField("dem_n", _FIELD_INT))
+            for name in _VARIANT_FIELDS:
+                fields.append(QgsField(name, _FIELD_DOUBLE))
         (sink, dest_id) = self.parameterAsSink(
             parameters, self.OUTPUT, context, fields,
             QgsWkbTypes.LineString, dem_layer.crs())
 
-        xform = make_transform(
-            legs_src.sourceCrs(), dem_layer.crs(), context.transformContext())
-        legs = read_legs(legs_src, grid, cols, xform, resolve, feedback,
-                         set_field=set_field)
         feedback.pushInfo("Computing least-cost paths for %d leg(s) …"
                           % len(legs))
-        results = evaluate_legs(matrix, legs, cols, grid.gt, buffer_m)
+        results = evaluate_legs(matrix, legs, grid.cols, grid.gt, buffer_m)
+        del matrix
+
+        runs = None
+        if variants is not None:
+            def progress(done):
+                feedback.setProgress(100.0 * done / n_var)
+                if feedback.isCanceled():
+                    raise RuntimeError("Cancelled by user.")
+
+            feedback.pushInfo("Repeating the validation on %d DEM variant(s) …"
+                              % n_var)
+            runs = legs_over_variants(
+                variants, grid.gt, legs, cost_fn, buffer_m,
+                cost_params=cost_params, neighbours=nb, multiplier=multiplier,
+                progress=progress)
+
         by_set = {}
-        for leg, res in zip(legs, results):
+        for i, (leg, res) in enumerate(zip(legs, results)):
             if res is None:
                 feedback.pushWarning("Leg %d: no path between its ends."
                                      % leg["fid"])
@@ -149,12 +197,77 @@ class RouteValidationAlgorithm(QgsProcessingAlgorithm):
             out = QgsFeature(fields)
             out.setGeometry(QgsGeometry.fromPolylineXY(
                 [QgsPointXY(x, y) for x, y in res["xy"]]))
-            out.setAttributes([leg["fid"], leg["set_name"], res["cost"]]
-                              + [float(m[key]) for _, key in _METRICS])
+            attrs = ([leg["fid"], leg["set_name"], res["cost"]]
+                     + [float(m[key]) for _, key in _METRICS])
+            if runs is not None:
+                s = spread([run[i]["nda_km2_per_km"] for run in runs
+                            if run[i] is not None])
+                attrs += [s["n"]] + [
+                    float(s[key]) if s["n"] else None
+                    for key in ("mean", "median", "p05", "p95")]
+            out.setAttributes(attrs)
             sink.addFeature(out)
 
         self._log_summary(by_set, feedback)
-        return {self.OUTPUT: dest_id}
+        outputs = {self.OUTPUT: dest_id}
+        if runs is not None:
+            self._log_variants(legs, runs, feedback)
+        table_id = self._write_variant_table(
+            parameters, context, feedback, legs, runs)
+        if table_id is not None:
+            outputs[self.VARIANT_TABLE] = table_id
+        return outputs
+
+    def _write_variant_table(self, parameters, context, feedback, legs, runs):
+        if not parameters.get(self.VARIANT_TABLE):
+            return None
+        if runs is None:
+            feedback.pushWarning("The table per DEM variant stays empty: set "
+                                 "DEM realisations or alternative DEMs.")
+        fields = QgsFields()
+        fields.append(QgsField("variant", _FIELD_INT))
+        fields.append(QgsField("leg_fid", _FIELD_INT))
+        fields.append(QgsField("set", _FIELD_STRING))
+        for name, _ in _METRICS:
+            fields.append(QgsField(name, _FIELD_DOUBLE))
+        (sink, dest_id) = self.parameterAsSink(
+            parameters, self.VARIANT_TABLE, context, fields,
+            QgsWkbTypes.NoGeometry)
+        if sink is None:
+            return None
+        for k, run in enumerate(runs or [], start=1):
+            for leg, m in zip(legs, run):
+                feat = QgsFeature(fields)
+                feat.setAttributes(
+                    [k, leg["fid"], leg["set_name"]]
+                    + [None if m is None else float(m[key])
+                       for _, key in _METRICS])
+                sink.addFeature(feat)
+        return dest_id
+
+    @staticmethod
+    def _log_variants(legs, runs, feedback):
+        """Spread over the DEM variants of each set's median fit."""
+        feedback.pushInfo("— over %d DEM variant(s): the set's median, as "
+                          "mean [5th–95th percentile] over the variants —"
+                          % len(runs))
+        sets = sorted({leg["set_name"] for leg in legs})
+        groups = [(name or "all legs", {name}) for name in sets]
+        if len(sets) > 1:
+            groups.append(("all legs", set(sets)))
+        for label, names in groups:
+            idx = [i for i, leg in enumerate(legs) if leg["set_name"] in names]
+            missing = sum(run[i] is None for run in runs for i in idx)
+            feedback.pushInfo("  %s (%d legs):" % (label, len(idx)))
+            for key, what in _SUMMARY:
+                s = spread([summarise([run[i][key] for i in idx
+                                       if run[i] is not None])["median"]
+                            for run in runs])
+                feedback.pushInfo("    %s: %.3f [%.3f–%.3f]"
+                                  % (what, s["mean"], s["p05"], s["p95"]))
+            if missing:
+                feedback.pushWarning("%s: %d leg result(s) without a path."
+                                     % (label, missing))
 
     @staticmethod
     def _log_summary(by_set, feedback):
@@ -193,7 +306,14 @@ class RouteValidationAlgorithm(QgsProcessingAlgorithm):
                 "gives median and quartiles per set. Legs should be short and "
                 "direct (no detours to intermediate places), and digitised in "
                 "the direction of travel, since anisotropic cost functions are "
-                "direction-dependent.")
+                "direction-dependent."
+                "\n\nWith few legs the fit can depend on details of the DEM. "
+                "The advanced options repeat the validation on stochastic "
+                "realisations of the DEM (simulated vertical error) or on "
+                "alternative DEMs (e.g. resampled differently); the log then "
+                "gives the spread of each set's median and the output the "
+                "spread of each leg's NDA (nda_dem_*). Runtime grows with the "
+                "number of DEMs.")
 
     def createInstance(self):
         return RouteValidationAlgorithm()

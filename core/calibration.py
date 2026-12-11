@@ -25,6 +25,10 @@ the calibrated values as relative weights for the region and data they were
 fitted to (Manière et al. 2021: they "cannot be reused outside the environment
 in which they were established").
 
+**Caveat — one DEM.** With few legs the ranking can depend on details of the
+elevation model. Pass ``variants`` to :func:`calibrate` to repeat it over
+several DEMs (:mod:`core.dem_variants`).
+
 Pure numpy/scipy — GUI-free, like the rest of ``core/``.
 """
 
@@ -35,6 +39,7 @@ import numpy as np
 
 from . import cost_functions as cf
 from .conductance import build_conductance
+from .dem_variants import _variant_legs, first_shares, spread
 from .lcp import least_cost_path
 from .multicriteria import composite_friction
 from .validation import leg_metrics, summarise
@@ -168,7 +173,8 @@ def evaluate_legs(matrix, legs, n_cols, gt, buffer_distance):
 
 def calibrate(dem, gt, cost_fn_key, legs, grid, base_params=None,
               neighbours=8, multiplier=None, penalty_layers=None,
-              objective="nda", buffer_distance=100.0, progress=None):
+              objective="nda", buffer_distance=100.0, progress=None,
+              variants=None, n_variants=0):
     """Grid-search the cost model against reference legs.
 
     Parameters
@@ -188,16 +194,29 @@ def calibrate(dem, gt, cost_fn_key, legs, grid, base_params=None,
         is better), ``"pdi"`` (median PDI in metres, lower) or ``"overlap"``
         (median buffer overlap in %, higher). Ties on the median are broken by
         the mean.
+    variants : optional iterable of DEM variants (see
+        :mod:`core.dem_variants`). Every candidate is also scored on each of
+        them, and the candidates are then ranked by the **mean over the
+        variants of the training median** instead of by ``dem`` alone.
+    n_variants : number of variants, for the progress fraction only.
 
     Returns
     -------
     list of result dicts, best first: ``{"rank", "params", "label", "train",
-    "valid", "train_legs", "valid_legs"}``; ``train`` / ``valid`` are
-    :func:`core.validation.summarise` dicts of the objective metric plus
-    ``missing`` (legs without a path) and the medians of the other metrics.
-    Candidates leaving a training leg without a path rank last. Only the best
-    candidate keeps its per-leg paths (``train_legs`` / ``valid_legs``);
-    the others have ``None`` there, to bound memory.
+    "valid", "train_legs", "valid_legs", "variants"}``; ``train`` / ``valid``
+    are :func:`core.validation.summarise` dicts of the objective metric on
+    ``dem`` plus ``missing`` (legs without a path) and the medians of the other
+    metrics. Candidates leaving a training leg without a path (with variants:
+    in any of them) rank last. Only the best candidate keeps its per-leg paths
+    on ``dem`` (``train_legs`` / ``valid_legs``); the others have ``None``
+    there, to bound memory.
+
+    ``variants`` is ``None`` without variants, else ``{"n", "train", "valid"}``
+    where both sets hold the spread of the median over the variants (``mean``,
+    ``median``, ``p05``, ``p95``), ``mean_of_means``, ``missing`` (leg results
+    without a path, summed over the variants) and ``first`` (share of the
+    variants in which the candidate is the best one on that set; ties are
+    shared; NaN without legs).
     """
     if objective not in OBJECTIVES:
         raise CalibrationError("objective must be one of %s"
@@ -209,56 +228,63 @@ def calibrate(dem, gt, cost_fn_key, legs, grid, base_params=None,
         raise CalibrationError("no training legs")
     if not grid:
         raise CalibrationError("no candidates")
-    rows, cols = dem.shape
-    cellsize = abs(float(gt[1]))
-    layers = list(penalty_layers or [])
+    total = len(grid) * (1 + n_variants)
+    done = 0
+
+    def step():
+        if progress:
+            progress(min(done / total, 1.0))
+
+    def score(cand, dem_, gt_, train_, valid_, mult, layers):
+        matrix = _candidate_matrix(
+            dem_, abs(float(gt_[1])), cost_fn_key, cand, base_params,
+            neighbours, mult, layers)
+        cols = dem_.shape[1]
+        return (evaluate_legs(matrix, train_, cols, gt_, buffer_distance),
+                evaluate_legs(matrix, valid_, cols, gt_, buffer_distance))
 
     results = []
-    for k, cand in enumerate(grid):
-        params = dict(base_params or {})
-        fn_key = cost_fn_key
-        weights = [1.0] * len(layers)
-        for key, value in cand.items():
-            if key == "cost_fn":
-                fn_key = value
-            elif _WEIGHT.match(key):
-                weights[int(key[1:]) - 1] = float(value)
-            else:
-                params[key] = float(value)
-        mult = None
-        if layers:
-            mult = composite_friction(layers, weights=weights,
-                                      method="additive")
-        if multiplier is not None:
-            mult = multiplier if mult is None else mult * multiplier
-        matrix = build_conductance(
-            dem, cellsize, cf.COST_FUNCTIONS[fn_key], neighbours=neighbours,
-            multiplier=mult, cost_params=params)[0]
-        tr = evaluate_legs(matrix, train, cols, gt, buffer_distance)
-        va = evaluate_legs(matrix, valid, cols, gt, buffer_distance)
+    for cand in grid:
+        tr, va = score(cand, dem, gt, train, valid, multiplier, penalty_layers)
         results.append({
             "params": cand, "label": describe(cand),
-            "train": _summary(tr, metric, larger_better),
-            "valid": _summary(va, metric, larger_better),
-            "train_legs": tr, "valid_legs": va,
+            "train": _summary(tr, metric), "valid": _summary(va, metric),
+            "train_legs": tr, "valid_legs": va, "variants": None,
         })
-        if progress:
-            progress((k + 1) / len(grid))
+        done += 1
+        step()
+
+    if variants is not None:
+        runs = []           # runs[variant][candidate] = (train, valid) summary
+        for variant in variants:
+            vgt = variant.get("gt", gt)
+            vlegs = _variant_legs(variant, legs)
+            # split by the main legs' set, so both lists keep their order
+            vtrain = [v for v, leg in zip(vlegs, legs)
+                      if leg.get("set", "train") == "train"]
+            vvalid = [v for v, leg in zip(vlegs, legs)
+                      if leg.get("set") == "valid"]
+            row = []
+            for cand in grid:
+                tr, va = score(
+                    cand, variant["dem"], vgt, vtrain, vvalid,
+                    variant.get("multiplier", multiplier),
+                    variant.get("penalty_layers", penalty_layers))
+                row.append((_summary(tr, metric), _summary(va, metric)))
+                done += 1
+                step()
+            runs.append(row)
+        if not runs:
+            raise CalibrationError("no DEM variants")
+        _add_variant_stats(results, runs, bool(valid), larger_better)
 
     def sort_key(r):
-        # Complete candidates first, then the training median, then the mean
-        # as a tie-break: medians tie easily when most legs already fit, and
-        # the mean still separates a model that misses a few legs badly.
-        t = r["train"]
-        complete = t["missing"] == 0 and t["n"] > 0
-        keys = []
-        for value in (t["median"], t["mean"]):
-            if not np.isfinite(value):
-                value = np.inf
-            elif larger_better:
-                value = -value
-            keys.append(value)
-        return (not complete, keys[0], keys[1])
+        if r["variants"] is None:
+            return _rank_key(r["train"], larger_better)
+        t = r["variants"]["train"]
+        return _rank_key({"missing": t["missing"], "n": t["n"],
+                          "median": t["mean"], "mean": t["mean_of_means"]},
+                         larger_better)
 
     results.sort(key=sort_key)
     for i, r in enumerate(results, start=1):
@@ -268,7 +294,66 @@ def calibrate(dem, gt, cost_fn_key, legs, grid, base_params=None,
     return results
 
 
-def _summary(results, metric, larger_better):
+def _candidate_matrix(dem, cellsize, cost_fn_key, cand, base_params,
+                      neighbours, multiplier, penalty_layers):
+    """Conductance matrix of one candidate's cost model."""
+    params = dict(base_params or {})
+    layers = list(penalty_layers or [])
+    weights = [1.0] * len(layers)
+    for key, value in cand.items():
+        if key == "cost_fn":
+            cost_fn_key = value
+        elif _WEIGHT.match(key):
+            weights[int(key[1:]) - 1] = float(value)
+        else:
+            params[key] = float(value)
+    mult = None
+    if layers:
+        mult = composite_friction(layers, weights=weights, method="additive")
+    if multiplier is not None:
+        mult = multiplier if mult is None else mult * multiplier
+    return build_conductance(
+        dem, cellsize, cf.COST_FUNCTIONS[cost_fn_key], neighbours=neighbours,
+        multiplier=mult, cost_params=params)[0]
+
+
+def _rank_key(summary, larger_better):
+    """Sort key of a leg-set summary (smaller = better).
+
+    Complete candidates first, then the median, then the mean as a tie-break:
+    medians tie easily when most legs already fit, and the mean still separates
+    a model that misses a few legs badly.
+    """
+    complete = summary["missing"] == 0 and summary["n"] > 0
+    keys = []
+    for value in (summary["median"], summary["mean"]):
+        if not np.isfinite(value):
+            value = np.inf
+        elif larger_better:
+            value = -value
+        keys.append(value)
+    return (not complete, keys[0], keys[1])
+
+
+def _add_variant_stats(results, runs, has_valid, larger_better):
+    """Fill ``variants`` of every result from ``runs[variant][candidate]``."""
+    for r in results:
+        r["variants"] = {"n": len(runs)}
+    for j, name in enumerate(("train", "valid")):
+        shares = [[float("nan")] * len(results)]
+        if name == "train" or has_valid:
+            shares = [first_shares([_rank_key(c[j], larger_better)
+                                    for c in row]) for row in runs]
+        for k, r in enumerate(results):
+            summaries = [row[k][j] for row in runs]
+            s = spread([x["median"] for x in summaries])
+            s["mean_of_means"] = spread([x["mean"] for x in summaries])["mean"]
+            s["missing"] = sum(x["missing"] for x in summaries)
+            s["first"] = float(np.mean([row[k] for row in shares]))
+            r["variants"][name] = s
+
+
+def _summary(results, metric):
     s = summarise([r["metrics"][metric] for r in results if r is not None])
     s["missing"] = sum(1 for r in results if r is None)
     for key in ("nda_m", "pdi", "overlap_pct", "length_diff"):
