@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Package metadata describe 0.16.0.** The plugin tags in `metadata.txt`
+  add validation, calibration, circuit theory, randomized shortest paths and
+  Roman roads. In `pyproject.toml` the PyPI summary and keywords name route
+  validation and cost-model calibration, the build needs `hatchling>=1.27`
+  (for `license-files` and metadata 2.4), and the redundant licence
+  classifier is dropped (the SPDX expression `MIT` carries the licence).
+
+### Documentation
+
+- **Documentation brought up to date with 0.16.0.** README and MANUAL describe
+  batch validation, calibration, the slope-cost table, additive penalties and
+  validation over several DEMs, with a worked example on calibrating a vehicle
+  model against known roads and new troubleshooting rows. REFERENCES extends
+  the Manière, Crépy & Redon (2021) entry to calibration and additive
+  penalties and adds Lewis (2024) for DEM variants and Herzog (2014) for the
+  direction check.
+  `CITATION.cff` and `.zenodo.json` declare the split licence (MIT core and
+  library, GPL-3.0-only plugin), add the keywords route validation and
+  calibration, and cite Manière et al. (2021).
+
 ## [0.16.0] - 2026-12-11
 
 ### Added
@@ -75,6 +97,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `cost_functions.NEEDS_FORMULA` is now `NEEDS_USER_INPUT` (old name kept as
   an alias) and also holds `slope_table`.
+- *Direction check (A→B vs B→A)* now also reports when a slope-cost table is
+  symmetric (non-negative slopes only), as it already did for a symmetric
+  custom formula.
 
 ## [0.15.0] - 2026-12-01
 
