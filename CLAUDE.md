@@ -6,11 +6,14 @@ Guidance for Claude Code when working in this repository.
 
 **Itinera – Least-Cost Pathways** (plugin id `itinera`) is a QGIS plugin for
 **anisotropic movement modelling** in archaeology:
-least-cost paths (LCP), least-cost corridors (LCC), From-Everywhere-To-
-Everywhere (FETE), and Path Deviation Index (PDI) validation. It is a
-from-scratch reimplementation of the core ideas of the R package
-`leastcostpath` (Joseph Lewis), built on the Python geostack that ships with
-QGIS.
+least-cost paths (LCP, deterministic and stochastic), least-cost corridors
+(LCC), From-Everywhere-To-Everywhere (FETE), randomized shortest paths (RSP),
+circuit theory, accessibility surfaces, multi-criteria friction, sensitivity
+analysis and a direction check. Models are validated against known routes (Path
+Deviation Index, buffer overlap, normalized deviation area) and calibrated
+against them, optionally over several DEMs. It is a from-scratch
+reimplementation of the core ideas of the R package `leastcostpath` (Joseph
+Lewis), built on the Python geostack that ships with QGIS.
 
 Target users are field archaeologists reconstructing past route networks
 (here: Southern Levant — projected CRS EPSG:32637 UTM 37N and EPSG:28191
@@ -69,7 +72,9 @@ explicit instruction to do so.
 4. **No duplicated path logic.** Processing algorithms and the interactive map
    tool both call the same `core/` functions. If you add a computation, add it
    once in `core/` and wrap it; do not inline numerics into an algorithm or
-   the map tool.
+   the map tool. Reference legs are always scored by
+   `core/calibration.py::evaluate_legs`, which batch validation, calibration
+   and the runs over several DEMs (`core/dem_variants.py`) share.
 
 ## Architecture
 
@@ -80,26 +85,44 @@ itinera/
 ├── plugin.py                 # QGIS plugin: registers provider + map tool
 ├── provider.py               # QgsProcessingProvider, lists all algorithms
 ├── core/                     # PURE numpy/scipy — no qgis/PyQt imports
-│   ├── cost_functions.py     # Tobler, Herzog, Naismith, Llobera (+ registry)
-│   ├── conductance.py        # DEM -> sparse asymmetric cost matrix
+│   ├── cost_functions.py     # all cost functions + registry (enum order!)
+│   ├── expression.py         # safe parser for user formulas (no eval)
+│   ├── slope_table.py        # empirical slope-cost tables
+│   ├── conductance.py        # DEM / friction -> sparse asymmetric cost matrix
 │   ├── lcp.py                # dijkstra: accumulated_cost, least_cost_path
 │   ├── corridor.py           # LCC = sum of two accumulations (one reversed)
 │   ├── fete.py               # all-pairs LCP traversal frequency
-│   ├── validation.py         # PDI
+│   ├── stochastic.py         # DEM error fields, stochastic LCP
+│   ├── rsp.py                # randomized shortest paths
+│   ├── circuit.py            # current density, pinch points, barriers
+│   ├── accessibility.py      # cost-catchment surfaces
+│   ├── multicriteria.py      # penalty rasters -> composite friction
+│   ├── direction.py          # A→B vs B→A
+│   ├── validation.py         # PDI, buffer overlap, NDA, leg metrics
+│   ├── calibration.py        # evaluate_legs, grid search on known legs
+│   ├── dem_variants.py       # repeat leg evaluation over several DEMs
+│   ├── snap.py               # move points off impassable cells
+│   ├── dem_checks.py         # elevation plausibility
+│   ├── grid_align.py         # grid regularity, alignment, cell-size checks
+│   ├── memory.py             # matrix RAM estimate
+│   ├── resample.py           # block-mean downsampling
 │   └── raster_io.py          # RasterGrid: GDAL read/write + coord transforms
 ├── algorithms/               # QgsProcessingAlgorithm wrappers (thin)
-│   ├── slope_cs_algorithm.py
-│   ├── lcp_algorithm.py
-│   ├── lcc_algorithm.py
-│   ├── fete_algorithm.py
-│   └── validation_algorithm.py
+│   ├── *_algorithm.py        # the algorithms; provider.py lists them all
+│   ├── _raster_params.py     # load_metric_grid, load_aligned_raster, RAM warning
+│   ├── _cost_params.py       # GUI fields for cost-function parameters
+│   ├── _points.py            # points -> grid nodes, CRS transform, snapping
+│   ├── _legs.py              # read reference legs
+│   └── _dem_variants.py      # GUI fields for runs over several DEMs
 └── gui/
-    └── point_pick_tool.py    # QgsMapToolEmitPoint, two-click interactive LCP
+    ├── point_pick_tool.py    # QgsMapToolEmitPoint, two-click interactive LCP
+    └── settings_dialog.py    # cost function + neighbourhood for the map tool
 ```
 
 ### Data flow
 
-DEM raster → `RasterGrid.from_path` (GDAL, NoData→nan) → `build_conductance`
+DEM raster → `load_metric_grid` (CRS and cell-size checks, then
+`RasterGrid.from_path`: GDAL, NoData→nan) → `build_conductance`
 (one node per cell, sparse CSR edge weights) → `scipy.sparse.csgraph.dijkstra`
 → reshape back to grid → `RasterGrid.write_like` (GeoTIFF) **or** node→xy →
 `QgsGeometry` line.
@@ -110,10 +133,14 @@ Node indexing is **row-major**: `node = row * n_cols + col`. Helpers:
 
 ## Conventions
 
-- **CRS**: assume a projected CRS in metres. Slope = Δz / horizontal_distance
-  and Tobler speed are only meaningful in metric units. Do not add geographic
-  (degree) support without reprojection.
-- **Square pixels** assumed (`RasterGrid.cellsize` uses |gt[1]|). If you add
+- **CRS**: a projected CRS in metres is required. Slope = Δz /
+  horizontal_distance and Tobler speed are only meaningful in metric units.
+  Load every DEM or friction raster through
+  `algorithms/_raster_params.py::load_metric_grid`: it stops on a geographic
+  CRS and warns on other units or an implausible cell size. Do not add
+  geographic (degree) support without reprojection.
+- **Square, unrotated pixels** are required: `RasterGrid.from_path` raises on
+  anything else (`grid_align.assert_regular_geotransform`). If you add
   rectangular-pixel support, fix distance calc in `conductance.build_conductance`.
 - **NoData** becomes `nan`; edges touching NoData are dropped so those cells
   are unreachable (`inf` cost), never free.
@@ -131,7 +158,9 @@ Node indexing is **row-major**: `node = row * n_cols + col`. Helpers:
   with defaults and are threaded from the GUI through the `cost_params` dict
   argument of `build_conductance` / `build_conductance_friction` /
   `stochastic_lcp`. The shared `algorithms/_cost_params.py` helper adds the GUI
-  fields (`add_cost_params`) and reads them back (`read_cost_params`).
+  fields (`add_cost_params`) and reads them back (`read_cost_params`). A new
+  numeric parameter that should be calibratable also goes into
+  `calibration.NUMERIC_PARAMS`.
 - **User formulas** (`custom_formula`, last registry entry) are parsed by
   `core/expression.py` with `ast` against a whitelist and evaluated by its own
   tree interpreter. **Never `eval`/`exec`/`compile` user text** — formulas
@@ -159,15 +188,22 @@ The suite gates on the project invariants: the conductance matrix stays
 asymmetric (slope) and symmetric (friction-only), edge/path costs are finite
 and positive, the corridor's transpose contract holds (its minimum == the LCP
 cost), NoData cells are isolated, and each cost function is directional. Note
-`uphill > downhill` holds for tobler/herzog/naismith but **not** llobera_sluckin
-(its model makes descent costlier) — see `tests/test_cost_functions.py`.
+that at a slope of ±0.3 the climb is the costlier direction for every
+directional function **except** `pandolf` (its braking correction makes a steep
+descent dearer). `llobera_sluckin` and `minetti` have their minimum on a gentle
+downhill, not on flat ground — see `tests/test_cost_functions.py`.
 
 When adding a `core/` feature, add matching tests asserting these invariants.
 Do **not** `import qgis` in tests — it won't resolve outside QGIS. CI runs the
 suite via `.github/workflows/tests.yml`.
 
-Syntax-check everything before declaring done:
-`python3 -m py_compile itinera/**/*.py` (or list files explicitly).
+Before declaring done, also lint (CI runs the same) and syntax-check the
+QGIS-side files the tests do not import, from the repo root:
+
+```bash
+flake8 .
+python3 -m py_compile *.py core/*.py algorithms/*.py gui/*.py
+```
 
 ## How to run inside QGIS during development
 
@@ -197,14 +233,16 @@ vegetation, wadis, geology as cost.
 `build_conductance(..., multiplier=...)` takes an optional per-cell raster:
 edge cost *= mean(multiplier_A, multiplier_B) (>1 discourages, <1 prefers);
 NoData or <=0 cells are impassable (edge dropped — cliffs, deep wadis). Wired
-as an optional parameter into the slope cost surface, LCP, LCC and FETE
-algorithms via the shared `algorithms/_raster_params.py::load_aligned_raster`
+as an optional parameter into every algorithm that builds its cost matrix from
+a DEM's slope, via the shared `algorithms/_raster_params.py::load_aligned_raster`
 helper (enforces same-grid alignment with the DEM).
 
 ### 3. Stochastic LCP (Lewis 2021) — DONE
-`core/stochastic.py`: `add_dem_error` (white noise → `scipy.ndimage.
-gaussian_filter` for spatial autocorrelation, rescaled to a target RMSE — a
-numpy/scipy approximation of the variogram simulation in leastcostpath),
+`core/stochastic.py`: `add_dem_error` (spatially autocorrelated Gaussian field,
+rescaled to a target RMSE; default is a variogram model — exponential, spherical
+or gaussian, optional nugget — simulated by FFT in `simulate_error_field`; the
+older white noise + `gaussian_filter` approximation remains as the
+`"gaussian_filter"` option),
 `add_global_stochasticity` (independently drop a random fraction of edges), and
 `stochastic_lcp` (N realisations, accumulate traversal → probability in [0,1],
 reusing `build_conductance` + `least_cost_path`). Exposed as
@@ -234,7 +272,15 @@ wrappers call `algorithms/_raster_params.py::warn_if_large` before building.
 `algorithms/resample_dem_algorithm.py` ("Resample DEM (block mean)", cuts cells
 by factor²). A genuine tiled builder remains a future option.
 
-### 7. Switchback / turn costs — OPEN
+### 7. Reference routes: validation, calibration, DEM variants — DONE (0.16.0)
+Batch validation over many reference legs (`route_validation_algorithm.py`),
+grid-search calibration (`core/calibration.py::calibrate`) and repeating either
+over stochastic or alternative DEMs (`core/dem_variants.py`). Invariants:
+validation legs are scored but never used for ranking, unknown grid keys are
+rejected, and results without the DEM option stay unchanged. Also in 0.16.0:
+slope-cost tables and additive penalties in the composite friction.
+
+### 8. Switchback / turn costs — OPEN
 The one methods item still open (tracked as the single open roadmap entry in the
 paper, `paper/output/article/article.qmd`). Realistic
 hairpin curves above the critical slope require a **turn-aware graph**: a node
