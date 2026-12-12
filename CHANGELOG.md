@@ -32,6 +32,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   instead of random noise, which gave absurd travel times, and states the cost
   unit. Additive penalties, snapping, plausibility checks and
   `legs_over_variants` are listed, and the licence link works on PyPI.
+- **Licence files completed.** The full GPL-3.0 text is now included as
+  `COPYING`, also in the plugin zip. `LICENSE` assigns the files it did not name
+  (tests: MIT; documentation, icons and the rest: GPL-3.0-only) and lists the
+  CC BY 4.0 camel slope table from Manière et al. (2021). The split itself is
+  unchanged.
 
 ## [0.16.0] - 2026-12-11
 

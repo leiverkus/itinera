@@ -259,4 +259,4 @@ Itinera uses a **split licence** — see [`LICENSE`](LICENSE):
 
 - `itinera-core` / the reusable GUI-free numerics in `core/`: **MIT License**.
 - `itinera-plugin` / the QGIS plugin packaging and integration code:
-  **GNU GPL v3.0 (GPL-3.0-only)**.
+  **GNU GPL v3.0 (GPL-3.0-only)**, full text in [`COPYING`](COPYING).

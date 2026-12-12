@@ -5,20 +5,29 @@ Copyright (c) 2026 Patrick Leiverkus
 
 Itinera is distributed under a split licence:
 
-- itinera-core: the reusable, GUI-free numerical library in `core/`, and the
-  Python package built from it, are licensed under the MIT License.
+- itinera-core: the reusable, GUI-free numerical library in `core/`, its test
+  suite in `tests/`, and the Python package built from it (including
+  `pyproject.toml` and `README-pypi.md`) are licensed under the MIT License.
 - itinera-plugin: the QGIS plugin integration and packaging code, including
   `__init__.py`, `plugin.py`, `provider.py`, `algorithms/`, `gui/`,
   `metadata.txt`, and plugin packaging scripts, are licensed under the GNU
-  General Public License version 3 (GPL-3.0-only).
+  General Public License version 3 (GPL-3.0-only). So are the documentation,
+  the icons and all other files in this repository not named here.
+- Third-party data: `docs/examples/slope_table_maniere2021_camel.csv`
+  reproduces values from Manière, L., Crépy, M. & Redon, B. (2021), Journal of
+  Computer Applications in Archaeology 4(1): 20-46, Appendix A,
+  https://doi.org/10.5334/jcaa.67, licensed under CC BY 4.0
+  (https://creativecommons.org/licenses/by/4.0/). Only the non-negative half of
+  the published symmetric table is listed.
 
 The MIT-licensed core may be used under the MIT terms when used on its own. The
-QGIS plugin distribution as a whole is GPLv3 because it combines the MIT core
-with GPL plugin code.
+QGIS plugin distribution as a whole is licensed under GPL-3.0-only because it
+combines the MIT core with GPL plugin code; the third-party data keep their own
+licence.
 
-The full GPLv3 text is published by the Free Software Foundation:
-
-https://www.gnu.org/licenses/gpl-3.0.txt
+The full GPL text is in the file `COPYING`, in the source repository and in the
+plugin zip, and at https://www.gnu.org/licenses/gpl-3.0.txt. The Python package
+contains no GPL code and ships without it. The MIT License follows.
 
 
 MIT License
