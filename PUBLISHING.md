@@ -1,82 +1,126 @@
-# Publishing to the QGIS Plugin Repository
+# Releasing Itinera
 
-Steps to submit **Itinera – Least-Cost Pathways** to
-[plugins.qgis.org](https://plugins.qgis.org).
+One version goes to four places. Publishing the GitHub release starts two of
+them automatically; the QGIS upload is manual.
 
-## 1. Create an OSGeo ID (one-time)
+| Target | Artifact | How |
+|---|---|---|
+| [GitHub releases](https://github.com/leiverkus/itinera/releases) | plugin zip | `gh release create` |
+| [PyPI](https://pypi.org/project/itinera/) | `itinera` library (wheel, sdist) | automatic, `.github/workflows/publish.yml` |
+| [Zenodo](https://doi.org/10.5281/zenodo.20716730) | source archive with a version DOI | automatic |
+| [QGIS plugin repository](https://plugins.qgis.org/plugins/itinera/) | plugin zip | manual upload |
 
-The QGIS plugin repository authenticates against OSGeo LDAP. Create an account
-(if you don't have one) at:
+The examples use `vX.Y.Z` for the new version. Run all commands from the
+repository root.
 
-- <https://id.osgeo.org/ldap/create>
+## 1. Set the version
 
-Then you can sign in at <https://plugins.qgis.org> with those credentials.
+`metadata.txt` is the single source of truth: the zip name and the PyPI
+version are read from it. Update in the same commit:
 
-## 2. Pre-flight checklist
+- [ ] `metadata.txt`: `version=` and a new `X.Y.Z - …` entry at the top of
+      `changelog=` (write a percent sign as `%%`). Check `description`, `about`
+      and `tags` for new features.
+- [ ] `CHANGELOG.md`: turn `[Unreleased]` into `[X.Y.Z] - YYYY-MM-DD`, add a new
+      empty `[Unreleased]`, and update the compare links at the end of the file.
+- [ ] `README.md`: release badge and the heading *Notes & limits (vX.Y.Z)*.
+- [ ] `CITATION.cff`: `version` and `date-released`. The version DOI follows in
+      step 6.
 
-- [ ] `metadata.txt` is complete: `name`, `qgisMinimumVersion`, `description`,
-      `about`, `version`, `author`, `email`, `repository`, `tracker`,
-      `homepage`, `tags`, `category`, `icon`, `experimental`,
-      `hasProcessingProvider`. (All set in this repo.)
-- [ ] `version` in `metadata.txt` matches the git tag and the top
-      `CHANGELOG.md` entry. `metadata.txt` is the single source of truth.
-- [ ] `LICENSE` present (split: core MIT, plugin GPL-3.0-only).
-- [ ] `__init__.py` exposes `classFactory(iface)`.
-- [ ] Tests green: `pip install -r requirements-dev.txt && pytest`.
-- [ ] Syntax clean: `python3 -m py_compile core/*.py algorithms/*.py gui/*.py
-      provider.py plugin.py __init__.py`.
+If features changed, also check `README-pypi.md` (shown on PyPI),
+`docs/MANUAL.md`, `docs/REFERENCES.md`, `.zenodo.json` and the description and
+keywords in `pyproject.toml`.
 
-## 3. Build the upload zip
+## 2. Check
 
-The repository root **is** the plugin folder (`itinera/`). The QGIS validator
-requires the zip to contain exactly one top-level directory whose name is the
-plugin's package name (`itinera`). Build it from the parent directory:
-
-```bash
-cd ..
-VERSION=$(sed -n 's/^version=//p' itinera/metadata.txt)
-zip -r "itinera-$VERSION.zip" itinera \
-    -x 'itinera/.git/*' \
-       'itinera/.github/*' \
-       'itinera/tests/*' \
-       'itinera/*/__pycache__/*' \
-       'itinera/__pycache__/*' \
-       '*.pyc' \
-       'itinera/.pytest_cache/*' \
-       'itinera/.venv/*' \
-       'itinera/PUBLISHING.md' \
-       'itinera/CLAUDE.md' \
-       'itinera/setup.cfg' \
-       'itinera/pytest.ini' \
-       'itinera/requirements-dev.txt' \
-       'itinera/pyproject.toml' \
-       'itinera/README-pypi.md'
-```
-
-The dev-only files (`tests/`, `.github/`, caches, the maintainer-only
-`PUBLISHING.md`/`CLAUDE.md`, the dev tooling configs `setup.cfg`/`pytest.ini`/
-`requirements-dev.txt`, and the PyPI-library packaging `pyproject.toml`/
-`README-pypi.md`) are excluded to keep the package lean — they are not needed at
-runtime. `metadata.txt` and `__init__.py` must remain inside `itinera/`.
-
-Verify the structure:
+With the development environment active (`pip install -r requirements-dev.txt`;
+not the Python that runs QGIS):
 
 ```bash
-unzip -l "itinera-$VERSION.zip" | head    # must show itinera/metadata.txt etc.
+pytest
+flake8 .
+python3 -m py_compile *.py core/*.py algorithms/*.py gui/*.py
 ```
 
-## 4. Upload
+Build the PyPI package once locally. If `twine check` rejects the metadata
+version, update `twine` and `packaging`:
 
-1. Sign in at <https://plugins.qgis.org> with your OSGeo ID.
-2. Go to **Plugins → Upload a plugin** (<https://plugins.qgis.org/plugins/add/>).
-3. Upload the `itinera-$VERSION.zip` built above.
-4. The first version of a new plugin is reviewed/approved by the QGIS plugin
-   maintainers before it appears publicly. Because `experimental=True`, users
-   must tick *"Show also experimental plugins"* in the QGIS Plugin Manager
-   settings to see and install it.
+```bash
+rm -rf dist
+python -m build
+twine check dist/*
+```
 
-## 5. Subsequent releases
+Then try the plugin in **QGIS 3 and QGIS 4**: it loads, the new or changed
+algorithms run, and their dialogs open. The tests cover only `core/`, and
+Qt5/Qt6 problems show up only when a dialog or algorithm is used.
 
-1. Bump `version=` in `metadata.txt` and add a `CHANGELOG.md` entry.
-2. Tag: `git tag vX.Y.Z && git push --tags`.
-3. Rebuild the zip and upload it as a new version (same plugin page).
+## 3. Commit and tag
+
+```bash
+git commit -am "Release vX.Y.Z"
+git tag -a vX.Y.Z -m "Itinera vX.Y.Z"
+git push origin main
+git push origin vX.Y.Z
+```
+
+Check `git status` first: `commit -a` takes every changed tracked file. Push
+the one tag rather than `--tags`, which would send all local tags. Wait until
+the *core tests* workflow is green.
+
+## 4. Build the plugin zip
+
+```bash
+scripts/package-plugin.sh vX.Y.Z
+unzip -l itinera-X.Y.Z.zip
+```
+
+The script packages the **committed** files at that tag into one top-level
+folder `itinera/`, as the QGIS validator requires, and strips the development
+files (the list is in the script). Untracked files cannot get in. Do not zip
+the working directory by hand. Install the zip once in QGIS via *Install from
+ZIP*.
+
+## 5. Publish the GitHub release
+
+Take the notes from the changelog section:
+
+```bash
+awk '/^## \[X\.Y\.Z\]/{f=1;next} /^## \[/{f=0} f' CHANGELOG.md > dist/notes.md
+gh release create vX.Y.Z itinera-X.Y.Z.zip --verify-tag \
+    --title "vX.Y.Z" --notes-file dist/notes.md
+```
+
+This cannot be taken back cleanly: PyPI never accepts the same version twice,
+and Zenodo keeps the archived version. A mistake needs a new patch release.
+
+Publishing the release starts:
+
+- **PyPI**: the *publish to PyPI* workflow builds and smoke-tests the wheel and
+  uploads it by Trusted Publishing (no API token). Check the run, then the
+  version on PyPI.
+- **Zenodo**: archives the release and assigns a version DOI, using the
+  metadata in `.zenodo.json`.
+
+## 6. Record the version DOI
+
+Once Zenodo shows the new version, add its DOI to `identifiers` in
+`CITATION.cff` (*Version DOI of Itinera vX.Y.Z on Zenodo*), then commit and
+push. The top-level `doi` stays the concept DOI.
+
+## 7. Upload to the QGIS plugin repository
+
+1. Sign in at <https://plugins.qgis.org> with the OSGeo ID.
+2. Upload the zip from step 4 at <https://plugins.qgis.org/plugins/add/>.
+3. Check that the [plugin page](https://plugins.qgis.org/plugins/itinera/)
+   shows the new version.
+
+While `experimental=True` is set in `metadata.txt`, users see the plugin only
+with *Show also experimental plugins* ticked in the QGIS Plugin Manager.
+
+## One-time setup (done)
+
+- **OSGeo ID** for plugins.qgis.org: <https://id.osgeo.org/ldap/create>.
+- **PyPI Trusted Publisher** for the project `itinera`: repository
+  `leiverkus/itinera`, workflow `publish.yml`, environment `pypi`.
+- **Zenodo** connected to the GitHub repository, so each release is archived.
