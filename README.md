@@ -1,7 +1,7 @@
 # Itinera – Least-Cost Pathways
 
 [![core tests](https://github.com/leiverkus/itinera/actions/workflows/tests.yml/badge.svg)](https://github.com/leiverkus/itinera/actions/workflows/tests.yml)
-[![release](https://img.shields.io/badge/release-v0.16.0-2ea44f)](https://github.com/leiverkus/itinera/releases)
+[![release](https://img.shields.io/badge/release-v0.16.1-2ea44f)](https://github.com/leiverkus/itinera/releases)
 [![QGIS Plugin Repository](https://img.shields.io/badge/QGIS%20Plugin%20Repository-itinera-589632?logo=qgis&logoColor=white)](https://plugins.qgis.org/plugins/itinera/)
 [![PyPI](https://img.shields.io/pypi/v/itinera?logo=pypi&logoColor=white&label=PyPI)](https://pypi.org/project/itinera/)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.20716730.svg)](https://doi.org/10.5281/zenodo.20716730)
@@ -209,7 +209,7 @@ edge/path costs are finite and positive, friction-only surfaces are symmetric,
 and the corridor's transpose contract holds. CI runs the same suite
 (`.github/workflows/tests.yml`).
 
-## Notes & limits (v0.16.0)
+## Notes & limits (v0.16.1)
 
 - The interactive map tool's cost function and neighbourhood are set via the
   "Interactive LCP settings…" button on the Plugins toolbar (or *Plugins →
