@@ -1,9 +1,10 @@
 # Itinera
 
 Anisotropic **least-cost path** (LCP), **corridor** (LCC),
-**From-Everywhere-To-Everywhere** (FETE), **stochastic / probabilistic** paths
-and route **validation** (Path Deviation Index + buffer overlap) primitives for
-movement modelling — a pure **numpy / scipy** library extracted from the
+**From-Everywhere-To-Everywhere** (FETE), **stochastic / probabilistic** paths,
+**randomized shortest paths** (RSP) and **circuit theory** for movement
+modelling, with route **validation** against known routes and cost-model
+**calibration** — a pure **numpy / scipy** library extracted from the
 [Itinera QGIS plugin](https://github.com/leiverkus/itinera).
 
 Cost is **directional** (uphill ≠ downhill): each DEM cell becomes a graph node,
@@ -23,8 +24,9 @@ Only `numpy` and `scipy` are required.
 import numpy as np
 from itinera import build_conductance, least_cost_path, tobler, rowcol_to_node
 
-# A small DEM (elevations in metres) on a 10 m grid.
-dem = np.random.default_rng(0).random((50, 50)) * 100.0
+# A small DEM on a 10 m grid: a 40 m high hill in the middle of a plain.
+y, x = np.mgrid[0:50, 0:50]
+dem = 40.0 * np.exp(-((x - 25) ** 2 + (y - 25) ** 2) / 150.0)
 
 matrix, rows, cols = build_conductance(
     dem, cellsize=10.0, cost_fn=tobler, neighbours=8)
@@ -32,15 +34,19 @@ matrix, rows, cols = build_conductance(
 origin = rowcol_to_node(0, 0, cols)
 dest = rowcol_to_node(49, 49, cols)
 path, total_cost = least_cost_path(matrix, origin, dest)  # path = node indices
+print(round(total_cost))  # 586 (seconds); the path goes round the hill
 ```
 
-Turn node indices back into (row, col) with `node_to_rowcol(node, cols)`.
+The cost unit depends on the cost function: `tobler` gives travel time in
+seconds, others energy or a relative cost. Turn node indices back into
+(row, col) with `node_to_rowcol(node, cols)`.
 
 ## What's included
 
 - **Cost functions** (eleven): `tobler`, `tobler_offpath`, `herzog`, `naismith`,
   `llobera_sluckin`, `irmischer_clarke`, `minetti`, `pandolf`, `wheeled`,
-  `pack_animal`, `herzog_vehicle` (Herzog 2014, symmetric) — each `(slope, distance, **params) -> cost`. `pandolf` reads
+  `pack_animal`, `herzog_vehicle` (Herzog 2014, symmetric) — each
+  `(slope, distance, **params) -> cost`. `pandolf` reads
   `mass` / `load` / `terrain`; `wheeled` / `pack_animal` are **experimental
   heuristics** — anisotropic critical-slope presets with illustrative default
   thresholds, not calibrated published functions. Plus your own:
@@ -59,8 +65,10 @@ Turn node indices back into (row, col) with `node_to_rowcol(node, cols)`.
   and `restoration_score` (McRae 2012 barrier / restoration improvement map).
 - **Multi-criteria**: `composite_friction` — a generic heuristic combiner (not a
   Litvine 2024 reproduction) merging several penalty rasters into one friction
-  multiplier (weighted sum/product, per-layer invert, NoData masks); min-max
-  normalisation makes it extent-dependent.
+  multiplier (NoData masks). `method="sum"` / `"product"` (per-layer invert)
+  normalise each layer by min-max, which makes them extent-dependent;
+  `method="additive"` adds up raw penalties, `1 + Σ wᵢ·(rᵢ − 1)`, and so keeps
+  calibrated values (Manière et al. 2021).
 - **Stochastic**: `stochastic_lcp` (DEM-error + edge-drop + cost-model
   randomisation via `cost_fns` / `cost_weights` / `param_jitter`, with an
   early-stop convergence criterion via `tol` / `convergence` /
@@ -71,9 +79,16 @@ Turn node indices back into (row, col) with `node_to_rowcol(node, cols)`.
   buffer method), `mean_pairwise_overlap` (route-stability across a set of paths),
   `leg_metrics`, `normalized_deviation_area`, `direction_check` (A→B vs B→A).
 - **Calibration**: `calibrate` — grid search of cost parameters against known
-  route legs (`evaluate_legs`, `expand_grid`); with `variants=` (e.g. from
-  `stochastic_variants`) it repeats the search over several DEMs and reports
-  how far the ranking depends on the elevation model.
+  route legs (`evaluate_legs`, `expand_grid`, and `parse_grid_spec` for a grid
+  written as text); with `variants=` (e.g. from `stochastic_variants`) it
+  repeats the search over several DEMs and reports how far the ranking depends
+  on the elevation model. `legs_over_variants` scores one fixed model
+  on each of them.
+- **Snapping**: `passable_nodes`, `snap_to_passable` — move points that fall on
+  impassable cells to the nearest passable one.
+- **Plausibility checks**: `check_cellsize` (e.g. a cell size in degrees) and
+  `check_elevation_range` (e.g. wrong vertical units) return a warning text, or
+  an empty string if all is well.
 - **Grid helpers**: `xy_to_rowcol`, `check_/assert_regular_geotransform`,
   `check_/assert_grids_aligned`.
 - **Utilities**: `estimate_conductance_bytes`, `format_bytes`,
@@ -100,9 +115,12 @@ would shadow each other on `sys.path`.
 
 ## Licence
 
-MIT — see [LICENSE](LICENSE). The QGIS plugin wrapper is licensed separately
-under GPLv3. References for the methods (Tobler, Naismith,
-Herzog, Llobera & Sluckin, Irmischer & Clarke, Minetti, Pandolf/Santee, White &
-Barber, Lewis, Jan et al. for PDI, Goodchild & Hunter for buffer overlap,
-Panzacchi/Saerens & van Etten for RSP, McRae for circuit theory) are in
+MIT — see [LICENSE](https://github.com/leiverkus/itinera/blob/main/LICENSE).
+The QGIS plugin wrapper is licensed separately under GPL-3.0-only.
+
+References for the methods (Tobler, Naismith, Herzog, Llobera & Sluckin,
+Irmischer & Clarke, Minetti, Pandolf/Santee, White & Barber, Lewis, Jan et al.
+for PDI, Goodchild & Hunter for buffer overlap, Manière et al. for calibration
+and additive penalties, Panzacchi/Saerens & van Etten for RSP, McRae for circuit
+theory) are in
 [`docs/REFERENCES.md`](https://github.com/leiverkus/itinera/blob/main/docs/REFERENCES.md).

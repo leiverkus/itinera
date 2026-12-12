@@ -28,6 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `CITATION.cff` and `.zenodo.json` declare the split licence (MIT core and
   library, GPL-3.0-only plugin), add the keywords route validation and
   calibration, and cite Manière et al. (2021).
+- **PyPI page (`README-pypi.md`) revised.** The quick start uses a smooth hill
+  instead of random noise, which gave absurd travel times, and states the cost
+  unit. Additive penalties, snapping, plausibility checks and
+  `legs_over_variants` are listed, and the licence link works on PyPI.
 
 ## [0.16.0] - 2026-12-11
 
