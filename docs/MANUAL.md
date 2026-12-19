@@ -400,17 +400,23 @@ run from the Toolbox, the graphical modeller, the Python console, or
 ### Randomized shortest paths (RSP)
 - **Purpose**: span the whole optimal↔random movement axis with one parameter
   (Panzacchi et al. 2015; van Etten 2017). A temperature **θ** tunes between the
-  deterministic least-cost path (large θ) and the random-walk / circuit current
-  density (small θ); intermediate θ is exploratory but cost-biased movement —
-  often the most realistic.
+  deterministic least-cost path (large θ) and a random walk (small θ);
+  intermediate θ is exploratory but cost-biased movement. It fitted wild reindeer
+  best; for past human movement there is no such default, so treat θ as a range.
 - **Inputs**: DEM; origin point; destination point(s); cost function;
-  neighbourhood; **θ**; a **Normalise costs** flag; optional barrier.
+  neighbourhood; **θ**; a **Normalise costs** flag; **net passages** (off by default); optional barrier.
 - **Outputs**: a **movement-density surface** (expected passages per cell,
   0–1) from origin to destination(s), and the RSP **free-energy distance** to
   the nearest destination.
+- **Total or net passages**: by default every passage counts, so cells where the
+  walk goes back and forth score high, above all at small θ. With *net passages*
+  opposite steps between two cells cancel. Use them to compare RSP with the
+  *circuit current density*: for small θ they tend to it where costs do not depend
+  on direction. With slope-based (anisotropic) costs they do not, because the
+  circuit is symmetrised. The distance is the same either way.
 - **θ guidance**: with *Normalise costs* on (default), costs are divided by
   their mean, so **θ ≈ 1** is a sensible start for any cost function — sweep up
-  for path-like, down (e.g. 0.05) for diffuse, circuit-like results. With
+  for path-like, down (e.g. 0.05) for diffuse results. With
   normalisation **off**, θ acts on raw cost units (gdistance-style) and a much
   smaller θ (≈ 1e-3) is typically needed. θ is **scale-dependent** — calibrate
   per study. Long paths and large θ are rescaled internally. If a reachable
@@ -435,7 +441,7 @@ run from the Toolbox, the graphical modeller, the Python console, or
   raster (current within the corridor band).
 - **Caveat**: circuit theory is an **undirected** resistor network, so the
   anisotropic conductance is **symmetrised** (`(G+Gᵀ)/2`). For the
-  direction-preserving current, use **RSP** with a small θ. Edges passable one
+  direction-preserving movement, use **RSP** with net passages. Edges passable one
   way only conduct too, so swapping source and target gives the same map; the
   corridor behind the pinch points follows the direction of travel. Factorises a sparse
   Laplacian — heavier than the Dijkstra tools.

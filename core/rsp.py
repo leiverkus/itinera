@@ -5,11 +5,18 @@ A single inverse-temperature parameter ``theta`` continuously interpolates
 between the two movement paradigms:
 
 * ``theta -> inf`` — the deterministic least-cost path ([[core.lcp]]);
-* ``theta -> 0``   — the random walk / circuit current density.
+* ``theta -> 0``   — the random walk.
 
 RSP is built directly on the existing asymmetric conductance (cost) matrix, so
-it keeps Itinera's anisotropy throughout (the theta->0 limit is the *directed*
-random-walk current, not the symmetric resistor network). Pure numpy/scipy.
+it keeps Itinera's anisotropy throughout. Pure numpy/scipy.
+
+**Total and net passages.** By default every passage through a cell counts, so a
+walk that goes back and forth scores high where it dithers. With ``net=True``
+opposite steps between the same two cells cancel (van Etten 2017, p. 11). Only the
+net passages are comparable with the circuit current density of
+``core.circuit``, and only where costs do not depend on direction do they tend to
+it for ``theta -> 0``. On anisotropic costs neither does: the circuit is an
+undirected network, the walk is directed and lingers in valleys.
 
 Method (Saerens et al.; Kivimaki et al.; Panzacchi et al. 2015; van Etten 2017):
 
@@ -220,13 +227,39 @@ class _AbsorbedWalk:
         raise RspNumericalError("cost contrasts too strong for this theta")
 
 
-def _solve_to_target(p_ref, leak, costs, potential, s, t):
+def _net_passages(walk, starts, weight, s, t):
+    """Net passages per node from the solutions of :func:`_solve_to_target`.
+
+    ``starts[i] * W~_ij * weight[j]`` is the expected number of steps
+    ``i -> j``. Per node half the absolute net flow on its edges is summed; ``s``
+    and ``t`` get the half unit that enters or leaves there, so that a forced
+    route has 1 throughout.
+    """
+    shape = (walk.n, walk.n)
+    high, low = _product(starts[walk.row], walk.w)
+    net = csr_matrix(shape)
+    for part in (high, low):
+        steps = csr_matrix((part * weight[walk.col], (walk.row, walk.col)),
+                           shape=shape)
+        net = net + (steps - steps.transpose())
+    # One walk leaves s, one arrives at t, and nothing is lost in between.
+    surplus = np.asarray(net.sum(axis=1)).ravel()
+    surplus[s] -= 1.0
+    surplus[t] += 1.0
+    if not np.max(np.abs(surplus)) <= _CONSISTENT:
+        raise RspNumericalError("net passages drown in back-and-forth steps")
+    out = np.asarray(abs(net).sum(axis=1)).ravel() / 2.0
+    out[[s, t]] += 0.5
+    return out
+
+
+def _solve_to_target(p_ref, leak, costs, potential, s, t, net=False):
     """Scaled solves for one source ``s`` and absorbing target ``t``.
 
     ``p_ref`` and ``costs`` are restricted to the nodes that can reach ``t``;
     ``leak`` is each node's probability of leaving them. ``costs`` are the edge
     costs times ``theta / cbar``; ``potential`` is the least cost to ``t`` on
-    them. Returns ``(passages, -ln z_st)``.
+    them. Returns ``(passages, -ln z_st)``, the passages total or ``net``.
 
     With the least-cost potential ``z~_it`` is the probability that the
     reference walk, killed in proportion to its detour, reaches ``t``: in
@@ -278,7 +311,8 @@ def _solve_to_target(p_ref, leak, costs, potential, s, t):
         log_z = float(u[s] - np.log(x[s]))
 
     weight = np.maximum(x, 0.0) / x[s]
-    passages = walk.solve(at_s, weight, transposed=True) * weight
+    starts = walk.solve(at_s, weight, transposed=True)
+    passages = starts * weight
     # Checks that do not depend on how the numbers were obtained: every walk
     # ends in t exactly once, and no walk is cheaper than the shortest path.
     # Rounding of cost + u_j - u_i shifts every edge cost by up to ~eps * max|u|,
@@ -289,12 +323,14 @@ def _solve_to_target(p_ref, leak, costs, potential, s, t):
             or not log_z >= potential[s] * (1.0 - _CONSISTENT)
             or rounding > _CONSISTENT * log_z):
         raise RspNumericalError("cost contrasts too strong for this theta")
+    if net:
+        return _net_passages(walk, starts, weight, s, t), log_z
     # Round-off can leave values a few ulp below zero.
     return np.maximum(passages, 0.0), log_z
 
 
 def rsp_passages(matrix, origin, destinations, theta, normalize=True,
-                 return_distance=False, progress=None):
+                 return_distance=False, progress=None, net=False):
     """Theta-tunable expected-passage (movement-density) surface.
 
     Parameters
@@ -303,12 +339,15 @@ def rsp_passages(matrix, origin, destinations, theta, normalize=True,
     origin : node index of the source.
     destinations : node index or iterable of node indices.
     theta : inverse-temperature > 0 (theta->inf approaches the LCP; small theta
-        approaches the random-walk / circuit current).
+        approaches the random walk).
     normalize : divide costs by their mean before ``exp(-theta*c)`` so that
         ``theta ~ 1`` is meaningful across cost functions (default True). With
         ``normalize=False`` theta is applied to raw costs (gdistance-style).
     return_distance : also return the free-energy distance per destination.
     progress : optional callable(fraction_0_to_1).
+    net : count net passages: steps back and forth between two cells cancel.
+        Use this to compare with :func:`core.circuit.current_density`. The
+        distance is the same either way.
 
     Returns
     -------
@@ -358,7 +397,7 @@ def rsp_passages(matrix, origin, destinations, theta, normalize=True,
             passed, log_z = _solve_to_target(
                 p_ref[idx][:, idx].tocsr(), leak, scaled[idx][:, idx].tocsr(),
                 potential[idx], int(np.searchsorted(idx, origin)),
-                int(np.searchsorted(idx, t)))
+                int(np.searchsorted(idx, t)), net)
             passages[idx] += passed
             # z_tt = 1 by absorption: phi = -(cbar/theta) * ln z_st.
             distances[k] = float(cbar / theta * log_z)

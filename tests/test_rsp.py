@@ -362,3 +362,65 @@ def test_dead_end_in_a_slope_table_model():
     # All costs are 10: 0 -> 1 with p = 1/2, 1 -> 2 or back to 0 with 1/2 each.
     e = np.exp(-10.0)
     assert dist[0] == pytest.approx(-np.log(0.25 * e**2 / (1 - 0.25 * e**2)))
+
+
+# --- net passages --------------------------------------------------------------
+
+def _flows_by_inverse(m, s, t, theta):
+    """Total and net passages from the dense fundamental matrix."""
+    cost = m.toarray()
+    p = np.divide(1.0, cost, out=np.zeros_like(cost), where=cost > 0)
+    w = p / p.sum(axis=1, keepdims=True) * np.exp(-theta * cost / m.data.mean())
+    w[t] = 0.0
+    z = np.linalg.inv(np.eye(len(w)) - w)
+    steps = z[s][:, None] * w * z[:, t][None, :] / z[s, t]
+    net = np.abs(steps - steps.T).sum(axis=1) / 2.0
+    net[[s, t]] += 0.5
+    return z[s] * z[:, t] / z[s, t], net
+
+
+@pytest.mark.parametrize("theta", [0.01, 1.0, 20.0])
+def test_net_passages_match_the_dense_formula(slope_dem, cellsize, theta):
+    m, rows, cols = build_conductance(slope_dem, cellsize, cf.tobler)
+    s, t = 3, rows * cols - 2
+    total, net = _flows_by_inverse(m, s, t, theta)
+    got, _, d_net = rsp_passages(m, s, [t], theta, net=True,
+                                 return_distance=True)
+    all_, _, d_total = rsp_passages(m, s, [t], theta, return_distance=True)
+    assert np.allclose(got, net / net.max(), atol=1e-10)
+    assert np.allclose(all_, total / total.max(), atol=1e-10)
+    assert d_net == d_total
+
+
+def test_net_passages_tend_to_the_circuit_current_on_symmetric_costs():
+    """The limit the documentation names: net yes, total no."""
+    from core.circuit import current_density
+    from core.conductance import build_conductance_friction
+    fr = np.random.default_rng(0).uniform(1, 4, (20, 30))
+    m, _, _ = build_conductance_friction(fr, 10.0)
+    s, t = 10 * 30 + 5, 9 * 30 + 25
+    current, _ = current_density(m, s, t)
+    inner = np.ones(current.size, bool)
+    inner[[s, t]] = False
+    net, _ = rsp_passages(m, s, [t], 1e-7, net=True)
+    ratio = net[inner] / current[inner]
+    assert np.allclose(ratio, ratio.mean(), rtol=1e-3)
+    total, _ = rsp_passages(m, s, [t], 1e-7)
+    assert np.corrcoef(total[inner], current[inner])[0, 1] < 0.6
+
+
+def test_net_passages_on_a_forced_route_are_one():
+    m, _, _ = build_conductance(np.zeros((1, 900)), 30.0, cf.tobler)
+    for theta in (0.01, 1.0, 40.0):
+        net, _ = rsp_passages(m, 0, [899], theta, net=True)
+        assert np.allclose(net, 1.0, atol=1e-6)
+
+
+def test_net_passages_with_dead_ends_and_several_destinations():
+    m = csr_matrix(([1.0, 9.0, 3.0], ([0, 1, 0], [1, 2, 3])), shape=(4, 4))
+    net, _ = rsp_passages(m, 0, [2], 0.1, normalize=False, net=True)
+    assert np.allclose(net, [1.0, 1.0, 1.0, 0.0])
+    net, _ = rsp_passages(m, 0, [2, 3], 0.1, normalize=False, net=True)
+    assert np.allclose(net, [1.0, 0.5, 0.5, 0.5])
+    net, _ = rsp_passages(m, 0, [0], 0.1, net=True)
+    assert net.tolist() == [1.0, 0.0, 0.0, 0.0]

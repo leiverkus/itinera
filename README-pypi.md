@@ -59,8 +59,8 @@ seconds, others energy or a relative cost. Turn node indices back into
 - **Accessibility**: `accessibility` — cost-distance surface + catchment mask +
   isochrone bands from source(s).
 - **Randomized shortest paths**: `rsp_passages` — a θ-tunable movement-density
-  surface that spans the least-cost path (θ→∞) and the random-walk / circuit
-  current (θ→0), plus the RSP free-energy distance.
+  surface between the least-cost path (θ→∞) and a random walk (θ→0), as total or
+  net passages, plus the RSP free-energy distance.
 - **Circuit theory**: `current_density` (graph-Laplacian current + pinch points)
   and `restoration_score` (McRae 2012 barrier / restoration improvement map).
 - **Multi-criteria**: `composite_friction` — a generic heuristic combiner (not a

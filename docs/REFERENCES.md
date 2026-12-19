@@ -186,14 +186,16 @@ these are in [`references.bib`](references.bib).
   between corridors and barriers to animal movements using Step Selection
   Functions and Randomized Shortest Paths. *Journal of Animal Ecology* 85(1):
   32–42. doi:10.1111/1365-2656.12386. — A single inverse-temperature parameter
-  θ interpolates between the least-cost path (θ→∞) and the random-walk / circuit
-  current density (θ→0); empirical movement is best fit at an *intermediate* θ.
+  θ interpolates between the least-cost path (θ→∞) and the random walk (θ→0);
+  for wild reindeer an *intermediate* θ fitted best.
   The RSP formalism (substochastic `W = P_ref ∘ exp(−θ·C)`, fundamental matrix
   `Z = (I−W)⁻¹`, passage `n_i = z_si·z_it/z_st`, free-energy distance) is due to
   Saerens, Kivimäki et al. Exposed in the gdistance R package: van Etten, J.
   (2017). R Package gdistance. *Journal of Statistical Software* 76(13): 1–21.
   doi:10.18637/jss.v076.i13. Itinera computes it numpy/scipy-only over the
-  existing asymmetric conductance matrix, so it keeps anisotropy throughout.
+  existing asymmetric conductance matrix, so it keeps anisotropy throughout. Total
+  or net passages (van Etten 2017, p. 11) can be chosen; only the net passages
+  tend to the circuit current for θ→0, and only on direction-independent costs.
 
 ## Connectivity / circuit theory
 

@@ -34,6 +34,7 @@ class RspAlgorithm(QgsProcessingAlgorithm):
     MULTIPLIER = "MULTIPLIER"
     THETA = "THETA"
     NORMALIZE = "NORMALIZE"
+    NET = "NET"
     OUTPUT = "OUTPUT"
     OUT_DISTANCE = "DISTANCE"
 
@@ -56,13 +57,16 @@ class RspAlgorithm(QgsProcessingAlgorithm):
             options=["4", "8", "16"], defaultValue=1))
         self.addParameter(QgsProcessingParameterNumber(
             self.THETA, "Theta (randomness; large = least-cost path, "
-                        "small = random walk / circuit)",
+                        "small = random walk)",
             type=QgsProcessingParameterNumber.Double,
             defaultValue=1.0, minValue=1e-6))
         self.addParameter(QgsProcessingParameterBoolean(
             self.NORMALIZE, "Normalise costs (theta ~ 1 meaningful; "
                             "uncheck for raw gdistance-style theta)",
             defaultValue=True))
+        self.addParameter(QgsProcessingParameterBoolean(
+            self.NET, "Net passages (steps back and forth between two cells "
+                      "cancel)", defaultValue=False))
         self.addParameter(QgsProcessingParameterRasterLayer(
             self.MULTIPLIER, "Barrier / multiplier raster (optional)",
             optional=True))
@@ -81,6 +85,7 @@ class RspAlgorithm(QgsProcessingAlgorithm):
             self.parameterAsEnum(parameters, self.NEIGHBOURS, context)]
         theta = self.parameterAsDouble(parameters, self.THETA, context)
         normalize = self.parameterAsBool(parameters, self.NORMALIZE, context)
+        net = self.parameterAsBool(parameters, self.NET, context)
         out_path = self.parameterAsOutputLayer(parameters, self.OUTPUT, context)
 
         grid = load_metric_grid(dem_layer, feedback.pushWarning)
@@ -131,11 +136,12 @@ class RspAlgorithm(QgsProcessingAlgorithm):
                 raise RuntimeError("Cancelled by user.")
 
         feedback.pushInfo(
-            "Solving RSP (theta = %g, normalise = %s) …" % (theta, normalize))
+            "Solving RSP (theta = %g, normalise = %s, %s passages) …"
+            % (theta, normalize, "net" if net else "total"))
         try:
             passages, _, distances = rsp_passages(
                 matrix, origin, dests, theta, normalize=normalize,
-                return_distance=True, progress=progress)
+                return_distance=True, progress=progress, net=net)
         except RspNumericalError as exc:
             raise QgsProcessingException(str(exc))
 
@@ -167,13 +173,18 @@ class RspAlgorithm(QgsProcessingAlgorithm):
     def shortHelpString(self):
         return ("Randomized Shortest Paths: a single parameter theta tunes "
                 "between the deterministic least-cost path (large theta) and "
-                "the random-walk / circuit current density (small theta), with "
-                "realistic exploratory movement in between (Panzacchi et al. "
-                "2015; van Etten 2017).\n\n"
+                "a random walk (small theta), with exploratory movement in "
+                "between (Panzacchi et al. 2015; van Etten 2017).\n\n"
                 "Output is a movement-density surface (expected passages per "
                 "cell, normalised to 0–1) from the origin to the "
                 "destination(s), plus the RSP free-energy distance to the "
                 "nearest destination.\n\n"
+                "By default every passage counts, so cells where the walk goes "
+                "back and forth score high. 'Net passages' lets opposite steps "
+                "between two cells cancel; use it to compare with the circuit "
+                "current density. For small theta the net passages tend to that "
+                "current only where costs do not depend on direction. The "
+                "distance is the same either way.\n\n"
                 "With 'Normalise costs' on (default), costs are divided by their "
                 "mean so theta ≈ 1 is a good starting point for any cost "
                 "function; sweep theta up for path-like, down for diffuse "

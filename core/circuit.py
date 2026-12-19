@@ -14,11 +14,12 @@ surface — the random-walk extreme opposite the least-cost path (McRae 2006,
   impede movement and for complete ones that cut source and target apart.
 
 Classic circuit theory is an *undirected* resistor network, so the anisotropic
-conductance matrix is **symmetrised** here (``G = ½(G + Gᵀ)``). For the
-direction-preserving current, use the RSP tool at small ``theta`` instead
-(``core.rsp``). Which cells carry current is likewise decided on the symmetrised
-network: an edge passable one way only conducts, and swapping source and target
-gives the same map. The least-cost corridor stays directed. Pure numpy/scipy.
+conductance matrix is **symmetrised** here (``G = ½(G + Gᵀ)``). For
+direction-preserving movement, use the net passages of the RSP tool instead
+(``core.rsp``); on anisotropic costs they do not tend to this current. Which
+cells carry current is likewise decided on the symmetrised network: an edge
+passable one way only conducts, and swapping source and target gives the same
+map. The least-cost corridor stays directed. Pure numpy/scipy.
 """
 
 import numpy as np
