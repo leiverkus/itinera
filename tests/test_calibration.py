@@ -217,3 +217,22 @@ def test_passable_by_data_reads_every_raster():
     layer[2, 2] = np.nan
     ok = passable_by_data(dem, 10.0, multiplier=mult, layers=[layer])
     assert sorted(np.flatnonzero(~ok)) == [0, 6, 12]
+
+
+def test_neutral_value_of_penalty_layers():
+    """A layer that uses 0 for "no extra cost" needs neutral=0: without it
+    the calibration fits perfectly with a wrong weight."""
+    dem = _hills(7)
+    rough = np.zeros_like(dem)
+    rough[8:22, 8:22] = 2.0
+    true = build_conductance(dem, 10.0, cf.tobler, multiplier=1 + 0.5 * rough)[0]
+    legs = _legs_from(true)
+    grid = expand_grid({"w1": [1 / 3, 0.5, 1.0]})
+    right = calibrate(dem, GT, "tobler", legs, grid, penalty_layers=[rough],
+                      neutral=0)
+    wrong = calibrate(dem, GT, "tobler", legs, grid, penalty_layers=[rough])
+    assert right[0]["params"] == {"w1": 0.5}
+    assert wrong[0]["params"] == {"w1": 1 / 3}
+    for res in (right, wrong):
+        assert res[0]["train"]["mean"] == pytest.approx(0.0, abs=1e-9)
+    assert right[-1]["train"]["missing"] == 0 < wrong[-1]["train"]["missing"]

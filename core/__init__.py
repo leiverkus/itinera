@@ -26,7 +26,7 @@ from .fete import fete
 from .accessibility import accessibility
 from .rsp import rsp_passages, RspNumericalError
 from .circuit import current_density, restoration_score
-from .multicriteria import composite_friction
+from .multicriteria import composite_friction, describe_layer
 from .validation import (
     pdi, buffer_overlap, mean_pairwise_overlap, path_length,
     normalized_deviation_area, max_deviation, leg_metrics, summarise,
@@ -78,7 +78,7 @@ __all__ = [
     # circuit theory
     "current_density", "restoration_score",
     # multi-criteria
-    "composite_friction",
+    "composite_friction", "describe_layer",
     # validation
     "pdi", "buffer_overlap", "mean_pairwise_overlap", "path_length",
     "normalized_deviation_area", "max_deviation", "leg_metrics", "summarise",
