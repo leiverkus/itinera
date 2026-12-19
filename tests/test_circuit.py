@@ -162,3 +162,46 @@ def test_restoration_window_narrower_than_the_barrier():
         m, rows, cols, [s], [t], cellsize=10.0, window=3,
         return_restored=True)
     assert np.all(score == 0.0) and not np.isfinite(restored).any()
+
+
+def test_restored_distance_never_exceeds_the_existing_route():
+    """No window can make the existing route disappear: LCD' <= LCD, and the
+    score is exactly the difference."""
+    fr = np.ones((5, 5))
+    m, rows, cols = build_conductance_friction(fr, 10.0, neighbours=8)
+    for resistance in (0.2, 1.0, 5.0):
+        for window in (1, 3):
+            score, restored = restoration_score(
+                m, rows, cols, [10], [14], cellsize=10.0, window=window,
+                improved_resistance=resistance, return_restored=True)
+            assert restored.max() <= 40.0                  # 4 steps of 10
+            assert np.allclose(score, 40.0 - restored)
+
+
+# --- symmetric current on one-way edges --------------------------------------
+
+def test_current_does_not_depend_on_the_direction_of_travel():
+    """A slope table that allows the climb but not the descent: the network is
+    symmetrised, so swapping source and target must not change the current.
+    The pinch points keep the directed corridor."""
+    from core import cost_functions as cf
+    from core.conductance import build_conductance
+    m, _, _ = build_conductance(
+        np.array([[0.0, 5.0, 10.0]]), 10.0, cf.slope_table,
+        cost_params={"table": "-5,1\n0,1\n45,3", "table_unit": "degrees"})
+    assert m[1, 0] == 0.0 and m[0, 1] > 0.0                # climb only
+    up, _, pinch_up = current_density(m, 0, 2, corridor_tolerance=1.0)
+    down, _, pinch_down = current_density(m, 2, 0, corridor_tolerance=1.0)
+    assert np.allclose(up, [0.5, 1.0, 0.5])
+    assert np.allclose(down, up)
+    assert np.allclose(pinch_up, up) and np.all(pinch_down == 0.0)
+
+
+def test_current_stays_in_components_with_source_and_target():
+    fr = np.ones((5, 7))
+    fr[:, 3] = np.nan
+    m, _, _ = build_conductance_friction(fr, 10.0)
+    # One source without a target on its side: only the right half conducts.
+    current, _ = current_density(m, [0, 4], [34])
+    grid = current.reshape(5, 7)
+    assert np.all(grid[:, :4] == 0.0) and grid[:, 4:].max() == 1.0

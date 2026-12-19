@@ -414,7 +414,8 @@ run from the Toolbox, the graphical modeller, the Python console, or
   normalisation **off**, θ acts on raw cost units (gdistance-style) and a much
   smaller θ (≈ 1e-3) is typically needed. θ is **scale-dependent** — calibrate
   per study. Long paths and large θ are rescaled internally. If a reachable
-  destination still cannot be computed, the tool stops with a numerical error;
+  destination still cannot be computed reliably (e.g. cost contrasts beyond
+  about 10¹⁵ between neighbouring cells), the tool stops with a numerical error;
   "not reachable" always means that no path exists.
 - **Cost**: RSP factorises a sparse linear system (LU), heavier than the
   Dijkstra tools — clip or resample very large DEMs.
@@ -434,7 +435,9 @@ run from the Toolbox, the graphical modeller, the Python console, or
   raster (current within the corridor band).
 - **Caveat**: circuit theory is an **undirected** resistor network, so the
   anisotropic conductance is **symmetrised** (`(G+Gᵀ)/2`). For the
-  direction-preserving current, use **RSP** with a small θ. Factorises a sparse
+  direction-preserving current, use **RSP** with a small θ. Edges passable one
+  way only conduct too, so swapping source and target gives the same map; the
+  corridor behind the pinch points follows the direction of travel. Factorises a sparse
   Laplacian — heavier than the Dijkstra tools.
 
 ### Connectivity barriers / restoration (McRae 2012)
@@ -446,7 +449,8 @@ run from the Toolbox, the graphical modeller, the Python console, or
   **search-window diameter** (map units); **restored resistance R'** (cost per
   metre of restored land).
 - **Output**: a restoration / barrier-improvement raster (cost units saved);
-  optionally the **least-cost distance after restoration** per window.
+  optionally the **least-cost distance after restoration** per window (the
+  existing route's cost where the window does not help).
 - **Complete barriers**: if no path joins source and target, the improvement is
   infinite. The raster then holds 1 where a single restored window reconnects
   them and 0 elsewhere (the log says so); rank these windows by the optional

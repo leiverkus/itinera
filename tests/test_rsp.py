@@ -210,7 +210,91 @@ def test_numerical_failure_is_not_reported_as_unreachable(
         def solve(self, b, trans="N"):
             return np.full_like(b, np.nan)
 
-    monkeypatch.setattr(rsp, "splu", lambda a: Broken())
+    monkeypatch.setattr(rsp, "splu", lambda a, **kwargs: Broken())
     m, _, _ = build_conductance(slope_dem, cellsize, cf.tobler)
     with pytest.raises(rsp.RspNumericalError, match="reachable"):
         rsp_passages(m, 0, [10], theta=1.0)
+
+
+# --- small theta and strong cost contrasts ------------------------------------
+
+def _three_chain(out, back, ahead):
+    return csr_matrix(([out, back, ahead], ([0, 1, 1], [1, 0, 2])),
+                      shape=(3, 3))
+
+
+def _exact_three_chain(out, back, ahead, theta):
+    """-(cbar/theta) ln z_02 of the chain in 60-digit arithmetic."""
+    from decimal import Decimal, localcontext
+    with localcontext() as ctx:
+        ctx.prec = 60
+        out, back, ahead = Decimal(out), Decimal(back), Decimal(ahead)
+        scale = Decimal(theta) * 3 / (out + back + ahead)
+        p = back / (back + ahead)                    # 1 -> 2, by conductance
+        z = ((-scale * (out + ahead)).exp() * p
+             / (1 - (1 - p) * (-scale * (out + back)).exp()))
+        return float(-z.ln() / scale)
+
+
+@pytest.mark.parametrize("theta", [1e-6, 1.0])
+@pytest.mark.parametrize("cheap", [1.0, 1e-6, 1e-10, 1e-12, 1e-14])
+def test_cost_contrast_at_small_theta(cheap, theta):
+    """The walk shuttles ~1/cheap times between nodes 0 and 1. Rounding of
+    I - W gave -6.4 and -265 instead of ~3 here, below the shortest path."""
+    m = _three_chain(cheap, cheap, 1.0)
+    passages, _, dist = rsp_passages(m, 0, [2], theta, return_distance=True)
+    assert dist[0] == pytest.approx(
+        _exact_three_chain(cheap, cheap, 1.0, theta), rel=1e-9)
+    assert dist[0] >= cheap + 1.0
+    assert passages.min() >= 0.0
+
+
+@pytest.mark.parametrize("cheap", [1e-17, 1e-20])
+def test_unresolvable_contrast_raises_its_own_error(cheap):
+    """Beyond double precision: no RuntimeError, no made-up distance."""
+    from core.rsp import RspNumericalError
+    with pytest.raises(RspNumericalError, match="contrast"):
+        rsp_passages(_three_chain(cheap, cheap, 1.0), 0, [2], 1e-6)
+
+
+@pytest.mark.parametrize("theta", [1e-6, 1e-2, 1.0, 30.0])
+def test_never_below_the_shortest_path_on_contrasting_friction(theta):
+    from core.conductance import build_conductance_friction
+    rng = np.random.default_rng(4)
+    fr = 10.0 ** rng.uniform(-8, 0, (12, 12))
+    m, _, _ = build_conductance_friction(fr, 10.0)
+    _, lcp_cost = least_cost_path(m, 0, 143)
+    _, _, dist = rsp_passages(m, 0, [143], theta, return_distance=True)
+    assert np.isfinite(dist[0]) and dist[0] >= lcp_cost * (1 - 1e-9)
+
+
+def test_origin_is_destination(slope_dem, cellsize):
+    m, _, _ = build_conductance(slope_dem, cellsize, cf.tobler)
+    passages, _, dist = rsp_passages(m, 5, [5], 1.0, return_distance=True)
+    assert dist == [0.0]
+    assert np.flatnonzero(passages).tolist() == [5]
+
+
+def test_tiny_path_weights_on_hilly_terrain():
+    """Small theta on real-looking relief: z_st is ~1e-150 although no cost is
+    extreme. Row exchanges in the LU drowned it in rounding (99.2 instead of
+    109.5 times the least cost). Reference: x <- W x + e_t, which only adds
+    positive numbers and cannot cancel."""
+    from scipy.ndimage import gaussian_filter
+    from core.rsp import _reference_walk
+    n, theta = 200, 0.01
+    dem = gaussian_filter(np.random.default_rng(0).normal(0, 1, (n, n)), 12)
+    dem *= 150.0 / dem.std()
+    m, _, _ = build_conductance(dem, 30.0, cf.minetti)
+    t = n * n - 1
+    p_ref, cbar = _reference_walk(m, True)
+    w = csr_matrix((p_ref.data * np.exp(-theta * m.data / cbar),
+                    p_ref.indices, p_ref.indptr), shape=m.shape)
+    w.data[w.indptr[t]:w.indptr[t + 1]] = 0.0
+    x = np.zeros(n * n)
+    x[t] = 1.0
+    for _ in range(7000):
+        x = w @ x
+        x[t] = 1.0
+    _, _, dist = rsp_passages(m, 0, [t], theta, return_distance=True)
+    assert dist[0] == pytest.approx(-cbar / theta * np.log(x[0]), rel=1e-9)

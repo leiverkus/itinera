@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Results of RSP at small `theta` (about 0.01 and below) can change; the other
+results change only in the cases named.
+
+### Fixed
+
+- **RSP was inaccurate at small `theta` on hilly terrain.** Row exchanges in the
+  LU factorisation drowned very small path weights in rounding; on a 200 × 200
+  test relief with Minetti costs the distance was 9 % too low at `theta = 0.01`
+  and 18 % at `0.0001`. Pivots now stay on the diagonal.
+- **RSP returned distances that are too low, even negative, at small `theta` with
+  strong cost contrasts**, because `I - W` is nearly singular there. The loss of
+  the walk is now computed without cancellation and the solution refined.
+  Results are checked against the shortest path, the conservation of walks and an
+  estimate of the rounding error; what fails, including an exactly singular
+  system (a bare `RuntimeError` before), raises `RspNumericalError`.
+- **The least-cost distance after restoration could exceed the existing route's.**
+  `restoration_score(..., return_restored=True)` and the optional QGIS raster now
+  hold the cheaper of the two. The improvement score is unchanged.
+- **The area between paths needed memory quadratic in the number of vertices** on
+  switchbacks. It is now computed in blocks; the values are unchanged.
+- **Circuit current density depended on the direction of travel** where edges are
+  passable one way only (e.g. slope-cost tables): one direction gave a zero map.
+  The cells that carry current are now determined on the symmetrised network. The
+  corridor behind the pinch points stays directed; the tool warns if it is empty.
+
 ## [0.17.0] - 2026-12-19
 
 Numerical and methodological fixes. **Results can change**: PDI and normalized

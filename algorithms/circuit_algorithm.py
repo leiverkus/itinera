@@ -128,6 +128,10 @@ class CircuitCurrentAlgorithm(QgsProcessingAlgorithm):
         grid.write_like(out_path, current.reshape(grid.rows, grid.cols))
         outputs = {self.OUTPUT: out_path}
         if want_pinch:
+            if not pinch.any():
+                feedback.pushWarning(
+                    "The pinch-point surface is empty: no least-cost corridor "
+                    "leads from source to target in this direction.")
             grid.write_like(pinch_path, pinch.reshape(grid.rows, grid.cols))
             outputs[self.PINCH_OUTPUT] = pinch_path
         return outputs
@@ -307,7 +311,8 @@ class BarrierAlgorithm(QgsProcessingAlgorithm):
                 "improvement is infinite: the surface then holds 1 where one "
                 "restored window reconnects them and 0 elsewhere, and the log "
                 "says so. The optional second raster gives the least-cost "
-                "distance after restoration, which ranks these windows (lower "
+                "distance after restoration (never above the existing route's "
+                "cost), which ranks these windows (lower "
                 "is better). The window must be wider than the barrier.")
 
     def createInstance(self):
