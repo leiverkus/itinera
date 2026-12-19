@@ -27,7 +27,7 @@ authors:
     email: patrick.leiverkus@uni-oldenburg.de
     affiliation: "Carl von Ossietzky Universität Oldenburg"
     orcid: "https://orcid.org/0009-0006-2308-8297"
-version: "0.17.1"
+version: "0.17.2"
 date-released: "2026-12-19"
 # Split licence (see LICENSE): the GUI-free core / PyPI library is MIT, the
 # QGIS plugin integration is GPL-3.0-only.
