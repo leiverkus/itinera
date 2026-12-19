@@ -128,3 +128,37 @@ def test_restoration_peaks_on_the_barrier():
     best_col = int(np.argmax(grid.max(axis=0)))
     assert abs(best_col - mid) <= 1
     assert grid.max() > 0.0
+
+
+# --- complete barriers ------------------------------------
+
+def _split(width=1, size=21):
+    fr = np.ones((size, size))
+    mid = size // 2
+    fr[:, mid:mid + width] = np.nan
+    m, rows, cols = build_conductance_friction(fr, 10.0, neighbours=8)
+    s = rowcol_to_node(mid, 0, cols)
+    t = rowcol_to_node(mid, size - 1, cols)
+    return m, rows, cols, s, t, mid
+
+
+def test_restoration_finds_a_complete_barrier():
+    m, rows, cols, s, t, mid = _split()
+    score, restored = restoration_score(
+        m, rows, cols, [s], [t], cellsize=10.0, window=3,
+        return_restored=True)
+    grid = score.reshape(rows, cols)
+    assert np.all(np.isinf(grid[:, mid]))        # LCD infinite, LCD' finite
+    assert np.all(np.delete(grid, mid, axis=1) == 0.0)
+    assert np.array_equal(np.isinf(score), np.isfinite(restored))
+    # Straight across: 9 steps + window of 3 cells + 9 steps, 10 each.
+    assert restored[rowcol_to_node(mid, mid, cols)] == restored.min()
+    assert restored.min() == pytest.approx(90.0 + 30.0 + 90.0)
+
+
+def test_restoration_window_narrower_than_the_barrier():
+    m, rows, cols, s, t, _ = _split(width=5)
+    score, restored = restoration_score(
+        m, rows, cols, [s], [t], cellsize=10.0, window=3,
+        return_restored=True)
+    assert np.all(score == 0.0) and not np.isfinite(restored).any()

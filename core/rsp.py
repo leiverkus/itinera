@@ -31,6 +31,17 @@ by a column solve (``z_.t``) and a transposed solve for the source row
 (``z_s.``). An earlier version shared a single non-absorbing factorisation across
 destinations; that did not match the cited absorbing process and could reorder
 the passage values.
+
+**Numerical scaling.** ``z_it`` decays exponentially with the cost of getting
+from ``i`` to ``t`` and leaves the floating-point range on long paths (a flat
+row of some 500 cells at ``theta = 1`` is enough). The system is therefore
+solved after a diagonal similarity transform with a node potential ``u``:
+``W~_ij = W_ij * exp(u_i - u_j)``, whose fundamental matrix is
+``Z~_ij = Z_ij * exp(u_i - u_j)``. This changes no result — the passages
+``z_si * z_it / z_st`` are invariant and ``ln z_st = ln z~_st - u_s`` — only the
+range of the numbers. The first potential is the least cost to the target in
+units of ``cbar / theta``, so that ``z~_it`` stays in (0, 1]; see
+:func:`_solve_to_target`.
 """
 
 import numpy as np
@@ -39,9 +50,20 @@ from scipy.sparse.linalg import splu
 
 from .lcp import accumulated_cost
 
+# Scaled values below this count as unresolved and trigger another rescaling.
+# Far above the underflow limit (~1e-308), so products of two solves are safe.
+_RESOLVED = 1e-150
 
-def _reference_weight(matrix, theta, normalize):
-    """Return ``(W, cbar)``: ``W = P_ref .* exp(-theta * c/cbar)`` (CSR).
+
+class RspNumericalError(ArithmeticError):
+    """The RSP system could not be solved in floating point.
+
+    Raised instead of reporting a reachable destination as unreachable.
+    """
+
+
+def _reference_walk(matrix, normalize):
+    """Return ``(P_ref, cbar)`` as ``(CSR matrix, float)``.
 
     ``P_ref`` is the conductance-weighted (1/cost), row-normalised random walk
     over the existing edge structure; ``cbar`` is the mean edge cost (1.0 when
@@ -59,10 +81,85 @@ def _reference_weight(matrix, theta, normalize):
     denom = row_sum[row_of_nz]
     p_ref = np.where(denom > 0.0, conductance / denom, 0.0)
 
-    w_data = p_ref * np.exp(-theta * cost / cbar)
-    w = csr_matrix((w_data, matrix.indices.copy(), matrix.indptr.copy()),
+    p = csr_matrix((p_ref, matrix.indices.copy(), matrix.indptr.copy()),
                    shape=matrix.shape)
-    return w, cbar
+    return p, cbar
+
+
+def _extend_potential(costs, values, resolved):
+    """Potential of every node from those already ``resolved``.
+
+    Keeps ``values`` where resolved; elsewhere the minimum over the resolved
+    nodes ``m`` a walk can meet first of ``cost(i -> m) + values[m]``
+    (``costs`` in units of cbar / theta). This never exceeds the true
+    ``-ln z_it``, so scaled values stay <= 1.
+    """
+    n = costs.shape[0]
+    src = np.flatnonzero(resolved)
+    # Reversed graph without the edges that leave a resolved node (the first
+    # one met counts), plus one extra node n feeding the resolved nodes. The
+    # offset of 1 keeps those edge weights positive; it is subtracted again.
+    coo = costs.tocoo()
+    keep = ~resolved[coo.row]
+    graph = csr_matrix(
+        (np.concatenate([coo.data[keep], values[src] + 1.0]),
+         (np.concatenate([coo.col[keep], np.full(src.size, n)]),
+          np.concatenate([coo.row[keep], src]))), shape=(n + 1, n + 1))
+    out = accumulated_cost(graph, [n])[:n] - 1.0
+    out[resolved] = values[resolved]
+    return out
+
+
+def _solve_to_target(p_ref, costs, potential, s, t):
+    """Scaled solves for one source ``s`` and absorbing target ``t``.
+
+    ``costs`` are the edge costs times ``theta / cbar``; ``potential`` is the
+    least cost to ``t`` on them. Returns ``(passages, -ln z_st)``.
+
+    With the least-cost potential ``z~_it`` is the probability that the
+    reference walk, killed in proportion to its detour, reaches ``t``: in
+    (0, 1], but still tiny if ``theta`` is large and the path long. If it
+    underflows at ``s``, the nodes that did resolve get their exact potential
+    ``-ln z_it``, the rest are extended from them, and the system is solved
+    again. Each round moves the resolved region further from ``t``.
+    """
+    n = p_ref.shape[0]
+    u = potential
+    row = np.repeat(np.arange(n), np.diff(p_ref.indptr))
+    col = p_ref.indices
+    e_t = np.zeros(n)
+    e_t[t] = 1.0
+    n_resolved = 0
+    while True:
+        w = p_ref.data * np.exp(u[row] - u[col] - costs.data)
+        w[p_ref.indptr[t]:p_ref.indptr[t + 1]] = 0.0    # t is absorbing
+        w_t = csr_matrix((w, col.copy(), p_ref.indptr.copy()), shape=(n, n))
+        w_t.eliminate_zeros()
+        lu = splu((identity(n, format="csr") - w_t).tocsc())
+        x = lu.solve(e_t)                               # x[i] = z~_it
+        if not np.all(np.isfinite(x)):
+            break
+        if x[s] > _RESOLVED:
+            e_s = np.zeros(n)
+            e_s[s] = 1.0
+            y = lu.solve(e_s, trans="T")                # y[i] = z~_si
+            passages = y * (x / x[s])
+            if not np.all(np.isfinite(passages)):
+                break
+            # Round-off can leave values a few ulp below zero.
+            return np.maximum(passages, 0.0), float(u[s] - np.log(x[s]))
+        resolved = x > _RESOLVED
+        if np.count_nonzero(resolved) <= n_resolved:
+            break
+        n_resolved = np.count_nonzero(resolved)
+        values = u.copy()
+        values[resolved] -= np.log(x[resolved])
+        u = _extend_potential(costs, values, resolved)
+    raise RspNumericalError(
+        "RSP: the destination is reachable, but the path weights cannot be "
+        "represented numerically at this theta. Use a different theta "
+        "(or 'normalise costs'), a coarser or smaller DEM, or the least-cost "
+        "path tool for the deterministic limit.")
 
 
 def rsp_passages(matrix, origin, destinations, theta, normalize=True,
@@ -87,7 +184,13 @@ def rsp_passages(matrix, origin, destinations, theta, normalize=True,
     ``(passages, n_cells)`` — ``passages[i]`` is the expected number of passages
     through cell ``i`` accumulated over destinations, normalised to [0, 1] by its
     maximum. When ``return_distance`` is True, also returns ``distances``: the
-    free-energy distance (raw cost units) per destination, ``inf`` if unreachable.
+    free-energy distance (raw cost units) per destination, ``inf`` if — and only
+    if — the destination is unreachable.
+
+    Raises
+    ------
+    RspNumericalError
+        If a reachable destination cannot be resolved in floating point.
     """
     if theta <= 0:
         raise ValueError(
@@ -99,62 +202,33 @@ def rsp_passages(matrix, origin, destinations, theta, normalize=True,
         destinations = [destinations]
     destinations = [int(d) for d in destinations]
 
-    # Active set = nodes that can reach at least one destination (reach-T). All
-    # s->t walks stay within reach-T, so restricting the linear system to it is
-    # exact; nodes that cannot reach a given target t contribute z_it = 0 (hence
-    # zero passage) and never appear on an s->t walk, so they do not perturb that
-    # target's result.
-    to_dest = accumulated_cost(matrix.transpose().tocsr(), destinations)
-    active = np.isfinite(to_dest)
-
     passages = np.zeros(n, dtype=np.float64)
     distances = [np.inf] * len(destinations)
 
-    if not active[origin]:
-        # Origin cannot reach any destination.
-        return (passages, n, distances) if return_distance else (passages, n)
+    p_ref, cbar = _reference_walk(matrix, normalize)
+    scaled = csr_matrix((matrix.data * (theta / cbar), matrix.indices,
+                         matrix.indptr), shape=matrix.shape)
+    reverse = scaled.transpose().tocsr()
 
-    idx = np.flatnonzero(active)
-    pos = np.full(n, -1, dtype=np.int64)
-    pos[idx] = np.arange(idx.size)
-
-    w, cbar = _reference_weight(matrix, theta, normalize)
-    w_sub = w[idx][:, idx].tocsr()
-    eye = identity(idx.size, format="csc")
-    s_local = pos[origin]
-    e_s = np.zeros(idx.size)
-    e_s[s_local] = 1.0
-
-    passages_local = np.zeros(idx.size)
     total = len(destinations)
     for k, t in enumerate(destinations):
-        if active[t]:
-            t_local = pos[t]
-            # Make t absorbing: zero its outgoing row in W so walks terminate on
-            # reaching it. This makes (I - W_t) target-specific, so we factorise
-            # once per destination.
-            w_t = w_sub.copy()
-            w_t.data[w_t.indptr[t_local]:w_t.indptr[t_local + 1]] = 0.0
-            w_t.eliminate_zeros()
-            lu = splu(eye - w_t.tocsc())
-
-            e_t = np.zeros(idx.size)
-            e_t[t_local] = 1.0
-            x = lu.solve(e_t)             # x[i] = z_it  (column t of Z)
-            z_st = x[s_local]
-            # z_st > 0 means t is reachable from s. At very large theta z_st is
-            # legitimately tiny (passage mass concentrates on the LCP); it only
-            # hits exactly 0.0 on true unreachability or hard float underflow,
-            # both of which we skip. z_tt = 1 by absorption, so the free-energy
-            # distance reduces to -(cbar/theta) * ln z_st.
-            if z_st > 0.0:
-                y = lu.solve(e_s, trans="T")   # y[i] = z_si  (row s of Z)
-                passages_local += (y * x) / z_st
-                distances[k] = float(-(cbar / theta) * np.log(z_st))
+        # Active set = nodes that can reach t. All s->t walks stay within it,
+        # so restricting the linear system to it is exact. Reachability is
+        # decided here, on the graph, never from the size of z_st.
+        potential = accumulated_cost(reverse, [t])
+        active = np.isfinite(potential)
+        if active[origin]:
+            idx = np.flatnonzero(active)
+            passed, log_z = _solve_to_target(
+                p_ref[idx][:, idx].tocsr(), scaled[idx][:, idx].tocsr(),
+                potential[idx], int(np.searchsorted(idx, origin)),
+                int(np.searchsorted(idx, t)))
+            passages[idx] += passed
+            # z_tt = 1 by absorption: phi = -(cbar/theta) * ln z_st.
+            distances[k] = float(cbar / theta * log_z)
         if progress is not None:
             progress((k + 1) / total)
 
-    passages[idx] = passages_local
     peak = passages.max()
     if peak > 0:
         passages /= peak

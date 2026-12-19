@@ -192,3 +192,56 @@ def test_summarise_quartiles_and_nan():
     assert s["n"] == 4 and s["median"] == pytest.approx(2.5)
     assert s["q1"] == pytest.approx(1.75) and s["q3"] == pytest.approx(3.25)
     assert summarise([])["n"] == 0
+
+
+# --- areas on both sides add up ---------------------------
+
+def test_deviations_to_both_sides_do_not_cancel():
+    from core.validation import leg_metrics
+    ref = [(0.0, 0.0), (400.0, 0.0)]
+    mod = [(0.0, 0.0), (100.0, 100.0), (300.0, -100.0), (400.0, 0.0)]
+    m = leg_metrics(mod, ref, buffer_distance=10.0)
+    assert m["area"] == pytest.approx(20000.0)       # two triangles of 10,000
+    assert m["pdi"] == pytest.approx(50.0)
+    assert m["nda_m"] == pytest.approx(50.0)
+    assert m["overlap_pct"] < 15.0
+
+
+def test_area_ignores_frame_and_vertex_order():
+    """Same area at UTM coordinates, rotated by 90 degrees, with extra
+    vertices and with the two lines swapped."""
+    ref = np.array([(0.0, 0.0), (400.0, 0.0)])
+    mod = np.array([(0.0, 0.0), (100.0, 100.0), (200.0, 0.0), (300.0, -100.0),
+                    (400.0, 0.0)])
+    utm = np.array([700000.0, 3500000.0])
+    assert pdi(mod + utm, ref + utm)["area"] == pytest.approx(20000.0)
+    assert pdi(mod[:, ::-1], ref[:, ::-1])["area"] == pytest.approx(20000.0)
+    dense = np.column_stack([np.linspace(0, 400, 38), np.zeros(38)])
+    assert pdi(mod, dense)["area"] == pytest.approx(20000.0)
+    assert pdi(ref, mod)["area"] == pytest.approx(20000.0)
+
+
+def test_uncrossed_lines_keep_the_shoelace_area():
+    rng = np.random.default_rng(3)
+    x = np.linspace(0.0, 1000.0, 60)
+    ref = np.column_stack([x, rng.uniform(-20, 20, 60)])
+    mod = np.column_stack([x + rng.uniform(0, 5, 60), rng.uniform(50, 90, 60)])
+    mod[0], mod[-1] = ref[0], ref[-1]
+    poly = np.vstack([mod, ref[::-1]])
+    px, py = poly.T
+    shoelace = 0.5 * abs(px @ np.roll(py, -1) - py @ np.roll(px, -1))
+    assert pdi(mod, ref)["area"] == pytest.approx(shoelace)
+
+
+def test_area_of_crossing_random_profiles_matches_integral():
+    """Two profiles over the same axis: the area is the integral of |dy|."""
+    rng = np.random.default_rng(5)
+    xa = np.concatenate([[0], np.sort(rng.uniform(0, 1000, 40)), [1000]])
+    xb = np.concatenate([[0], np.sort(rng.uniform(0, 1000, 25)), [1000]])
+    ya, yb = rng.normal(0, 50, 42), rng.normal(0, 50, 27)
+    ya[[0, -1]] = yb[[0, -1]] = 0.0
+    fine = np.linspace(0, 1000, 2_000_001)
+    expected = np.mean(np.abs(np.interp(fine, xa, ya)
+                              - np.interp(fine, xb, yb))) * 1000
+    area = pdi(np.column_stack([xa, ya]), np.column_stack([xb, yb]))["area"]
+    assert area == pytest.approx(expected, rel=1e-5)

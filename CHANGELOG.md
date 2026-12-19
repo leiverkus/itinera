@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Numerical and methodological fixes. **Results can change**: PDI and normalized
+deviation area (and calibrations ranked by them) where paths cross their
+reference, 16-neighbour paths near barriers or NoData, and Minetti costs beyond
+±45 % slope.
+
+### Fixed
+
+- **RSP reported reachable destinations as unreachable.** On long paths (some 500
+  cells at `theta = 1`) or at large `theta` the path weights underflowed, giving a
+  zero map and an infinite distance. The system is now solved after a diagonal
+  rescaling that leaves the passages and distances mathematically unchanged.
+  Reachability is decided on the graph; a remaining numerical failure raises the
+  new `RspNumericalError`.
+- **16-neighbour edges jumped over barriers.** A knight move is now dropped when
+  one of the two cells it crosses is NoData or impassable, in
+  `build_conductance` and `build_conductance_friction`.
+- **Minetti made steep descents almost free.** The polynomial turns negative
+  beyond the measured range. Beyond ±45 % the cost now grows in proportion to the
+  gradient, as Minetti et al. (2002, p. 1041) found for slopes beyond ±15 %.
+- **PDI and normalized deviation area cancelled out** when a path deviated to both
+  sides of the reference. Partial areas now add up; paths that do not cross the
+  reference keep their values. This also affects the PDI of the direction check.
+- **Calibration legs depended on the order of `cost_fn`.** Leg ends are now
+  checked against the rasters (`core/snap.py::passable_by_data`), not against the
+  first cost function; a candidate without a path is counted as `missing`.
+- **Barriers / restoration returned a zero map for complete barriers.**
+  `restoration_score` now returns `inf` where a restored window reconnects source
+  and target, and with `return_restored=True` also the least-cost distance after
+  restoration. The QGIS tool writes 1 / 0 in that case, warns, and offers the
+  restored distance as an optional second raster.
+
 ## [0.16.1] - 2026-12-12
 
 Documentation, metadata and licence files only: the algorithms and the Python

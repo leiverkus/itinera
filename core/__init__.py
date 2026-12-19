@@ -24,7 +24,7 @@ from .lcp import accumulated_cost, least_cost_path
 from .corridor import corridor, corridor_band
 from .fete import fete
 from .accessibility import accessibility
-from .rsp import rsp_passages
+from .rsp import rsp_passages, RspNumericalError
 from .circuit import current_density, restoration_score
 from .multicriteria import composite_friction
 from .validation import (
@@ -73,7 +73,7 @@ __all__ = [
     # accessibility
     "accessibility",
     # randomized shortest paths
-    "rsp_passages",
+    "rsp_passages", "RspNumericalError",
     # circuit theory
     "current_density", "restoration_score",
     # multi-criteria

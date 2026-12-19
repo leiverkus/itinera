@@ -44,7 +44,10 @@ these are in [`references.bib`](references.bib).
   Energy cost of walking and running at extreme uphill and downhill slopes.
   *Journal of Applied Physiology* 93(3): 1039–1046.
   doi:10.1152/japplphysiol.01177.2001. — Quintic polynomial in the signed
-  gradient `i` (J·kg⁻¹·m⁻¹); the cost minimum sits near `i ≈ −0.1`.
+  gradient `i` (J·kg⁻¹·m⁻¹); the cost minimum sits near `i ≈ −0.1`. Measured
+  for −0.45 ≤ i ≤ 0.45. Beyond that Itinera lets the cost grow in proportion to
+  the gradient, continuing the proportionality the authors report beyond ±0.15
+  (p. 1041); the polynomial itself turns negative on steep descents.
 
 - **Pandolf load-carriage metabolic rate** (`pandolf`)
   Pandolf, K. B., Givoni, B. & Goldman, R. F. (1977). Predicting energy
@@ -214,7 +217,8 @@ these are in [`references.bib`](references.bib).
   moving-window improvement score over the accumulated-cost corridor surfaces:
   for each cell, how much the corridor improves if a strip across the window is
   restored. Itinera vectorises it with `scipy.ndimage.minimum_filter` (no
-  per-cell re-solve). Archaeological circuit-connectivity context: Rubio-Campillo
+  per-cell re-solve). Complete barriers, which the paper covers too, have an
+  infinite improvement and are ranked by the restored least-cost distance. Archaeological circuit-connectivity context: Rubio-Campillo
   et al. (2022), doi:10.1007/s10816-022-09549-7; tool landscape: Dutta et al.
   (2022), doi:10.1007/s10980-022-01469-x.
 

@@ -413,8 +413,9 @@ run from the Toolbox, the graphical modeller, the Python console, or
   for path-like, down (e.g. 0.05) for diffuse, circuit-like results. With
   normalisation **off**, θ acts on raw cost units (gdistance-style) and a much
   smaller θ (≈ 1e-3) is typically needed. θ is **scale-dependent** — calibrate
-  per study; extremely large θ underflows numerically (use the LCP tool for the
-  exact optimum).
+  per study. Long paths and large θ are rescaled internally. If a reachable
+  destination still cannot be computed, the tool stops with a numerical error;
+  "not reachable" always means that no path exists.
 - **Cost**: RSP factorises a sparse linear system (LU), heavier than the
   Dijkstra tools — clip or resample very large DEMs.
 - **Points in impassable cells**: as in *Least-cost path* — an origin there
@@ -444,7 +445,12 @@ run from the Toolbox, the graphical modeller, the Python console, or
 - **Inputs**: DEM; source/target point(s); cost function; neighbourhood;
   **search-window diameter** (map units); **restored resistance R'** (cost per
   metre of restored land).
-- **Output**: a restoration / barrier-improvement raster (cost units saved).
+- **Output**: a restoration / barrier-improvement raster (cost units saved);
+  optionally the **least-cost distance after restoration** per window.
+- **Complete barriers**: if no path joins source and target, the improvement is
+  infinite. The raster then holds 1 where a single restored window reconnects
+  them and 0 elsewhere (the log says so); rank these windows by the optional
+  second raster (lower is better). The window must be wider than the barrier.
 - **Note**: a moving-window approximation over the accumulated-cost corridor
   surfaces (fast, no per-cell re-solve). R' is scale-dependent — calibrate per
   study.
@@ -473,8 +479,9 @@ run from the Toolbox, the graphical modeller, the Python console, or
 - **Inputs**: modelled line; reference line.
 - **Output**: PDI (mean lateral deviation in map units), area, straight-line O–D
   distance (reference arc length also reported).
-- **Caveat**: reliable only for similar, roughly parallel, non-crossing lines —
-  see `core/validation.py`.
+- **Crossing lines**: the areas on both sides of the reference add up (up to
+  v0.16.1 they cancelled, so PDI and NDA came out too low). Both lines must be
+  digitised in the same direction.
 
 ### Buffer validation
 - **Purpose**: the Goodchild & Hunter (1997) buffer method, complementary to the
@@ -537,8 +544,10 @@ run from the Toolbox, the graphical modeller, the Python console, or
   `n`, `missing` (legs without a path), `median` / `q1` / `q3` of the fit
   measure (metres for NDA and PDI, % for overlap), `nda_km2_km`, `overlap`,
   `pdi`. Optionally the **best candidate's paths** with per-leg metrics.
-  Candidates that leave a training leg without a path rank last. Leg ends in
-  impassable cells are judged with the base model (first values, weights 1).
+  Candidates that leave a training leg without a path rank last. Whether a leg
+  end lies in an impassable cell is judged from the rasters (NoData, barrier
+  ≤ 0), not from a cost model: every candidate is scored on the same legs, and
+  one that cannot leave a leg end has a missing path there.
 - **Reading it**: the best training fit is chosen from many candidates and is
   therefore optimistic; **judge the model on the validation legs**. Several
   candidates often fit almost equally well — look at the table, not only the

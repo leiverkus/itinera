@@ -18,6 +18,9 @@ from .slope_table import make_slope_table_cost
 # Small epsilon to avoid division by zero in speed-based functions.
 _EPS = 1e-9
 
+# Steepest gradient measured by Minetti et al. (2002), up- and downhill.
+_MINETTI_MAX_GRADIENT = 0.45
+
 
 def tobler(slope, distance, **_):
     """Tobler's Hiking Function (1993).
@@ -115,14 +118,25 @@ def minetti(slope, distance, **_):
         C(i) = 280.5 i^5 - 58.7 i^4 - 76.8 i^3 + 51.9 i^2 + 19.6 i + 2.5
 
     Returns energy per kg over the edge (J/kg); body mass is a constant
-    multiplier that does not change the optimal path, so it is omitted. Valid
-    roughly -0.45 <= i <= 0.45; the curve has its minimum near i ~ -0.1, so
-    gentle downhill is the cheapest direction while uphill is costlier.
+    multiplier that does not change the optimal path, so it is omitted. The
+    curve has its minimum near i ~ -0.1, so gentle downhill is the cheapest
+    direction while uphill is costlier.
+
+    **Beyond the measured range** (-0.45 <= i <= 0.45) the polynomial is not
+    used: on steep descents it falls again and turns negative, which would make
+    a cliff the cheapest route. There the cost grows in proportion to the
+    gradient, ``C(i) = C(+-0.45) * |i| / 0.45``. This continues the finding of
+    Minetti et al. (p. 1041) that beyond +-0.15 the cost of walking is directly
+    proportional to the slope (constant mechanical efficiency). It is an
+    extrapolation, not a measurement: it keeps extreme slopes expensive, but
+    does not model whether they can be walked at all — use a barrier raster for
+    cliffs.
     """
-    i = slope
+    slope = np.asarray(slope, dtype=float)
+    i = np.clip(slope, -_MINETTI_MAX_GRADIENT, _MINETTI_MAX_GRADIENT)
     c = (280.5 * i**5 - 58.7 * i**4 - 76.8 * i**3
          + 51.9 * i**2 + 19.6 * i + 2.5)
-    c = np.clip(c, _EPS, None)
+    c = c * np.maximum(np.abs(slope) / _MINETTI_MAX_GRADIENT, 1.0)
     return c * distance
 
 

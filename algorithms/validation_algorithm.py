@@ -86,9 +86,8 @@ class PdiValidationAlgorithm(QgsProcessingAlgorithm):
                 "reference origin/destination before the area is taken. Use a "
                 "projected CRS in metres (the reference is reprojected to the "
                 "modelled layer's CRS if they differ).\n\n"
-                "Reliable only for similar, roughly parallel, non-crossing "
-                "lines: the shoelace area is meaningless for lines that cross "
-                "or diverge strongly (see core/validation.py).")
+                "Where the lines cross, the areas on both sides of the reference "
+                "add up. Both lines must be digitised in the same direction.")
 
     def createInstance(self):
         return PdiValidationAlgorithm()

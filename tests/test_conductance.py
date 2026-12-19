@@ -8,6 +8,7 @@ from core import cost_functions as cf
 from core.conductance import (
     build_conductance, rowcol_to_node, node_to_rowcol,
 )
+from core.lcp import least_cost_path
 
 
 def test_matrix_is_asymmetric(slope_dem, cellsize):
@@ -116,3 +117,34 @@ def test_cost_params_default_is_noop(slope_dem, cellsize):
     a, _, _ = build_conductance(slope_dem, cellsize, cf.tobler)
     b, _, _ = build_conductance(slope_dem, cellsize, cf.tobler, cost_params={})
     assert np.allclose(a.data, b.data)
+
+
+# --- long edges must not jump barriers --------------------
+
+@pytest.mark.parametrize("neighbours", [4, 8, 16])
+@pytest.mark.parametrize("barrier", ["nodata", "multiplier"])
+def test_full_barrier_column_separates(neighbours, barrier):
+    dem, mult = np.zeros((2, 3)), None
+    if barrier == "nodata":
+        dem[:, 1] = np.nan
+    else:
+        mult = np.ones((2, 3))
+        mult[:, 1] = 0.0
+    m, _, _ = build_conductance(dem, 10.0, cf.tobler, neighbours=neighbours,
+                                multiplier=mult)
+    for a, b in ((0, 5), (5, 0), (2, 3), (3, 2)):
+        assert least_cost_path(m, a, b)[0] == []
+    m, _, _ = build_conductance(dem.T, 10.0, cf.tobler, neighbours=neighbours,
+                                multiplier=None if mult is None else mult.T)
+    assert least_cost_path(m, 0, 5)[0] == []
+
+
+def test_knight_move_needs_both_crossed_cells():
+    """(0,0) -> (1,2) runs through (0,1) and (1,1); one blocked cell is
+    enough to close it, cells beside the line are not."""
+    for blocked, is_open in (((0, 1), False), ((1, 1), False),
+                             ((1, 0), True), ((0, 2), True)):
+        dem = np.zeros((2, 3))
+        dem[blocked] = np.nan
+        m, _, _ = build_conductance(dem, 10.0, cf.tobler, neighbours=16)
+        assert (m[0, 5] > 0) == is_open
