@@ -23,7 +23,9 @@ else:
     _FIELD_INT, _FIELD_DOUBLE = QVariant.Int, QVariant.Double
     _FIELD_STRING = QVariant.String
 
-from ..core.calibration import calibrate, expand_grid, parse_grid_spec
+from ..core.calibration import (
+    MIN_UNITS, calibrate, expand_grid, open_hypotheses, parse_grid_spec,
+)
 from ..core.snap import passable_by_data
 from ..core import cost_functions as cf
 from ._raster_params import (
@@ -44,7 +46,7 @@ _OBJECTIVE_UNITS = ["m (/1000 = km²/km)", "m", "%"]
 _STATS = [("n", "n"), ("missing", "missing"), ("median", "median"),
           ("q1", "q1"), ("q3", "q3"),
           ("nda_km2_km", "median_nda_m"), ("overlap", "median_overlap_pct"),
-          ("pdi", "median_pdi")]
+          ("pdi", "median_pdi"), ("max_dev_m", "median_max_dev_m")]
 
 # The same over DEM variants (spread of the set's median; share ranked first).
 _VARIANT_STATS = [("mean", "mean"), ("p05", "p05"), ("p95", "p95"),
@@ -56,7 +58,8 @@ _LEG_FIELDS = [("ref_len_m", "reference_length"),
                ("len_diff_m", "length_diff"),
                ("pdi", "pdi"), ("nda_m", "nda_m"),
                ("nda_km2_km", "nda_km2_per_km"),
-               ("overlap_pct", "overlap_pct")]
+               ("overlap_pct", "overlap_pct"),
+               ("max_dev_m", "max_dev_m")]
 
 
 class CalibrationAlgorithm(QgsProcessingAlgorithm):
@@ -64,6 +67,7 @@ class CalibrationAlgorithm(QgsProcessingAlgorithm):
     LEGS = "LEGS"
     SET_FIELD = "SET_FIELD"
     TRAIN_VALUE = "TRAIN_VALUE"
+    UNIT_FIELD = "UNIT_FIELD"
     COST_FN = "COST_FN"
     NEIGHBOURS = "NEIGHBOURS"
     MULTIPLIER = "MULTIPLIER"
@@ -88,6 +92,10 @@ class CalibrationAlgorithm(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterString(
             self.TRAIN_VALUE, "Value marking training legs (others validate)",
             defaultValue="training"))
+        self.addParameter(QgsProcessingParameterField(
+            self.UNIT_FIELD, "Road field (legs of one road count as one "
+            "observation when candidates are compared; optional)",
+            parentLayerParameterName=self.LEGS, optional=True))
         self.addParameter(QgsProcessingParameterEnum(
             self.COST_FN, "Cost function (unless cost_fn is in the grid)",
             options=cf.COST_FUNCTION_LABELS, defaultValue=0))
@@ -132,6 +140,9 @@ class CalibrationAlgorithm(QgsProcessingAlgorithm):
         set_field = set_fields[0] if set_fields else None
         train_value = self.parameterAsString(
             parameters, self.TRAIN_VALUE, context)
+        unit_fields = self.parameterAsFields(
+            parameters, self.UNIT_FIELD, context)
+        unit_field = unit_fields[0] if unit_fields else None
         fn_idx = self.parameterAsEnum(parameters, self.COST_FN, context)
         fn_key = cf.COST_FUNCTION_KEYS[fn_idx]
         nb = self._NEIGHBOUR_VALS[
@@ -181,7 +192,8 @@ class CalibrationAlgorithm(QgsProcessingAlgorithm):
             return read_legs(legs_src, grid_, grid_.cols, xform, resolve,
                              feedback,
                              set_field=set_field,
-                             train_value=train_value if set_field else None)
+                             train_value=train_value if set_field else None,
+                             unit_field=unit_field)
 
         def prepare(vgrid):
             mult = load_aligned_raster(
@@ -244,11 +256,52 @@ class CalibrationAlgorithm(QgsProcessingAlgorithm):
         if best["variants"] is not None:
             self._log_variants(results, metric_name, feedback)
 
+        self._log_separability(results, fn_key, unit_field, feedback)
+
         paths_id = self._write_best_paths(
             parameters, context, dem_layer.crs(), legs, best)
         if paths_id is not None:
             outputs[self.BEST_PATHS] = paths_id
         return outputs
+
+    @staticmethod
+    def _log_separability(results, fn_key, unit_field, feedback):
+        """Warn where the legs cannot tell the candidates apart."""
+        for name, label in (("train", "training"), ("valid", "validation")):
+            found = open_hypotheses(results, name, fn_key)
+            if found is None:
+                continue
+            if name == "train" and not unit_field:
+                feedback.pushInfo(
+                    "No road field: every leg counts as an independent "
+                    "observation. Stages of one road, or both directions of "
+                    "a leg, then make the comparison look too certain.")
+            unit = "road(s)" if unit_field else "leg(s)"
+            if not found["testable"]:
+                feedback.pushWarning(
+                    "The %s legs are too few to tell the candidates apart: "
+                    "%d independent %s, at least %d are needed."
+                    % (label, found["n_units"], unit, MIN_UNITS))
+                continue
+            best = found["best"] or "(base model)"
+            if found["n_open"] == 1:
+                feedback.pushInfo(
+                    "The %s legs separate %s from all other candidates "
+                    "(90 %% interval, %d %s)."
+                    % (label, best, found["n_units"], unit))
+                continue
+            what = []
+            if any("cost_fn" in r["params"] for r in results):
+                what.append("cost functions of the group(s) %s"
+                            % ", ".join(found["groups"]))
+            what += ["%s from %g to %g" % (key, low, high)
+                     for key, (low, high) in found["ranges"].items()]
+            feedback.pushWarning(
+                "The %s legs cannot tell %d of the %d other candidates from "
+                "their best one, %s (90 %% interval, %d %s). Still possible: "
+                "%s. The first place alone is no evidence for one of them."
+                % (label, found["n_open"] - 1, found["n_total"] - 1, best,
+                   found["n_units"], unit, "; ".join(what)))
 
     @staticmethod
     def _log_variants(results, metric_name, feedback):
@@ -294,6 +347,8 @@ class CalibrationAlgorithm(QgsProcessingAlgorithm):
                     fields.append(QgsField(
                         "%s_dem_%s" % (prefix, name),
                         _FIELD_INT if name == "missing" else _FIELD_DOUBLE))
+        for prefix in ("train", "valid"):
+            fields.append(QgsField("%s_separable" % prefix, _FIELD_STRING))
         (sink, dest_id) = self.parameterAsSink(
             parameters, self.OUTPUT, context, fields, QgsWkbTypes.NoGeometry)
         for r in results:
@@ -319,6 +374,16 @@ class CalibrationAlgorithm(QgsProcessingAlgorithm):
                         else:
                             attrs.append(float(v[key]) * (
                                 100.0 if name == "first_pct" else 1.0))
+            for prefix in ("train", "valid"):
+                test = r["separability"][prefix]
+                if not r[prefix]["n"] and not r[prefix]["missing"]:
+                    attrs.append(None)          # no legs in this set
+                elif test["best"]:
+                    attrs.append("best")
+                elif test["separable"] is None:
+                    attrs.append("too few legs")
+                else:
+                    attrs.append("yes" if test["separable"] else "no")
             feat = QgsFeature(fields)
             feat.setAttributes(attrs)
             sink.addFeature(feat)
@@ -389,6 +454,15 @@ class CalibrationAlgorithm(QgsProcessingAlgorithm):
                 "impassable cell is judged from the rasters (NoData, barrier "
                 "<= 0), not from a cost model, so every candidate is scored on "
                 "the same legs."
+                "\n\nA first place can be a matter of chance. The legs are "
+                "therefore resampled 1000 times, and *_separable says whether "
+                "a candidate fits worse than the best one of that set over "
+                "the whole 90 % interval ('yes'), cannot be told from it "
+                "('no'), or whether there are 'too few legs' (fewer than 6). "
+                "The log names what remains possible, e.g. both time- and "
+                "energy-based cost functions. Set the road field if several "
+                "legs belong to one road or both directions of a leg are "
+                "included. The ranking is not affected."
                 "\n\nWith few legs the ranking can depend on details of the "
                 "DEM. The advanced options repeat the calibration on "
                 "stochastic realisations of the DEM (simulated vertical "

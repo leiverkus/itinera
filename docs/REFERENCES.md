@@ -254,6 +254,14 @@ these are in [`references.bib`](references.bib).
   first. This is an Itinera addition prompted by a check on Roman roads in the
   Negev, not a method taken from these papers.
 
+- **Separability of calibration candidates** (`separability`, `open_hypotheses`)
+  Lewis (2024), as above: paths differ as much within the time- and the
+  energy-minimising functions as between them (pp. 863–866), and each critical
+  slope is a hypothesis of its own (p. 867). The paper compares the paths of the
+  functions with each other. Itinera instead asks whether the reference legs can
+  separate the fits, with a paired bootstrap over legs or roads; this test and the
+  limit of 6 units are Itinera's own.
+
 - **Path Deviation Index (PDI)**
   Jan, O., Horowitz, A. J. & Peng, Z.-R. (2000). Using Global Positioning System
   Data to Understand Variations in Path Choice. *Transportation Research Record*

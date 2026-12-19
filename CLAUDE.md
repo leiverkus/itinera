@@ -152,7 +152,9 @@ Node indexing is **row-major**: `node = row * n_cols + col`. Helpers:
 - A new cost function = one function `(slope, distance, **_) -> cost` in
   `cost_functions.py`, added to **both** `COST_FUNCTIONS` (key) and
   `COST_FUNCTION_LABELS` (display). Order must stay aligned — the enum index
-  maps positionally (append, never reorder). The trailing `**_` lets every
+  maps positionally (append, never reorder). It also needs an entry in
+  `COST_FUNCTION_GROUPS` (time, energy, critical slope, user-defined), which the
+  calibration's separability warning names. The trailing `**_` lets every
   function ignore the extra keyword parameters that load-aware models need.
 - Extra parameters (e.g. Pandolf's `mass`/`load`/`terrain`) are keyword-only
   with defaults and are threaded from the GUI through the `cost_params` dict

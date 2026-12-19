@@ -518,8 +518,9 @@ run from the Toolbox, the graphical modeller, the Python console, or
   `ref_len_m`, `lcp_len_m`, `len_diff_m`, `pdi` (area / straight O-D
   distance), `nda_m` and `nda_km2_km` (normalized deviation area = area /
   reference length; in metres it is the mean lateral offset, ÷ 1000 gives the
-  km²/km Manière et al. report), `overlap_pct` (share within the buffer). The
-  log gives median and quartiles per set and for all legs.
+  km²/km Manière et al. report), `overlap_pct` (share within the buffer) and
+  `max_dev_m` (largest distance between the two lines, in either direction; one
+  outlying bend decides it). The log gives median and quartiles per set and for all legs.
 - **Choosing legs**: short, direct legs without detours to water, rest or
   points of interest (Manière et al. kept legs under 72 km); uncertain
   sections are better left out. The method shows how well a model fits — not
@@ -538,6 +539,10 @@ run from the Toolbox, the graphical modeller, the Python console, or
   - **Value marking training legs** (default `training`, not case-sensitive);
     all other legs are validation legs. Without a set field every leg trains
     and nothing validates — the log warns.
+  - **Road field** (optional): legs with the same value, e.g. the road's name,
+    count as one observation in the comparison of the candidates (see *Can the
+    legs tell the candidates apart?* below). Set it if several legs belong to one
+    road or if both directions of a leg are included.
   - **Penalty rasters** (optional) whose weights `w1`, `w2`, … are
     calibrated; they are combined as additive penalties, `1 + Σ wᵢ·(rᵢ − 1)`.
   - **Parameter grid**: one `key = value, value, …` per line (or separated by
@@ -553,7 +558,8 @@ run from the Toolbox, the graphical modeller, the Python console, or
   per grid key, and for training (`train_…`) and validation (`valid_…`) legs:
   `n`, `missing` (legs without a path), `median` / `q1` / `q3` of the fit
   measure (metres for NDA and PDI, % for overlap), `nda_km2_km`, `overlap`,
-  `pdi`. Optionally the **best candidate's paths** with per-leg metrics.
+  `pdi`, `max_dev_m`; and `train_separable` / `valid_separable`, explained
+  below. Optionally the **best candidate's paths** with per-leg metrics.
   Candidates that leave a training leg without a path rank last. Whether a leg
   end lies in an impassable cell is judged from the rasters (NoData, barrier
   ≤ 0), not from a cost model: every candidate is scored on the same legs, and
@@ -564,6 +570,32 @@ run from the Toolbox, the graphical modeller, the Python console, or
   winner. Keep the grid small (runtime grows with candidates × legs × DEM
   size; try a coarse grid first) and treat the calibrated values as relative
   weights for the region and legs they were fitted to.
+
+### Can the legs tell the candidates apart?
+A calibration always has a first place, however small its lead. Lewis (2024) showed
+that time- and energy-minimising functions give paths as different within a group as
+across groups, so a narrow lead is no evidence for one of them. *Calibrate cost
+model* therefore draws the legs 1000 times with replacement and each time
+compares the median fit of every candidate with that of the best one of the set on
+the same legs. `train_separable` and `valid_separable` then read:
+
+| Value | Meaning |
+|---|---|
+| `best` | the best candidate on this set (on the validation legs not necessarily rank 1) |
+| `yes` | worse than the best one over the whole 90 % interval, or without a path on some leg where the best one has all |
+| `no` | not distinguishable: other legs could have put it first |
+| `too few legs` | fewer than 6 independent legs or roads, no verdict |
+
+The log warns and names what remains possible: the groups of cost functions (time:
+Tobler, Tobler off-path, Naismith, Irmischer & Clarke; energy: Herzog, Llobera &
+Sluckin, Minetti, Pandolf; critical slope: wheeled, pack animal, Herzog vehicle;
+user-defined: formula, table) and the range of parameter values.
+
+`no` does not mean "equally good", only that these legs do not decide; small
+differences need many legs (about 50 to find an error 20–40 % smaller in our
+simulation). With many candidates the intervals are somewhat optimistic, because the
+best one is chosen on the same legs. The fixed seed makes the result repeatable. The
+ranking is not affected. With several DEMs the mean of the medians is compared.
 
 ### Is the result robust against the DEM?
 *Validate against reference routes* and *Calibrate cost model* both work on one
@@ -657,7 +689,9 @@ clip to the study area.
 3. Run and open the results table. Read the validation columns
    (`valid_median`, `valid_nda_km2_km`), not only the rank, which comes from
    the training legs.
-4. With few legs, rerun with **Stochastic DEM realisations** = 20 (advanced;
+4. Read the warning in the log, or `train_separable`: every value marked `no` fits
+   the legs about as well as the winner. Report that range, not a single value.
+5. With few legs, rerun with **Stochastic DEM realisations** = 20 (advanced;
    RMSE and range to suit the DEM). If `train_dem_first_pct` of the winner is
    well below 100 %, the neighbouring values fit about as well.
 

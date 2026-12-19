@@ -49,12 +49,14 @@ _METRICS = [("ref_len_m", "reference_length"),
             ("pdi", "pdi"),
             ("nda_m", "nda_m"),
             ("nda_km2_km", "nda_km2_per_km"),
-            ("overlap_pct", "overlap_pct")]
+            ("overlap_pct", "overlap_pct"),
+            ("max_dev_m", "max_dev_m")]
 
 # Metrics summarised per set in the log.
 _SUMMARY = [("nda_km2_per_km", "normalized deviation area [km²/km]"),
             ("pdi", "PDI [m]"),
             ("overlap_pct", "buffer overlap [%]"),
+            ("max_dev_m", "maximum deviation [m]"),
             ("length_diff", "length difference LCP - reference [m]")]
 
 # Per-leg spread of the NDA [km²/km] over the DEM variants.
@@ -301,7 +303,9 @@ class RouteValidationAlgorithm(QgsProcessingAlgorithm):
                 "straight O-D distance), normalized deviation area (area / "
                 "reference length; Manière, Crépy & Redon 2021 — nda_m in "
                 "metres, nda_km2_km in their km²/km), buffer overlap within the "
-                "buffer distance, and length difference. An optional set field "
+                "buffer distance, maximum deviation (max_dev_m, the largest "
+                "distance between the two lines in either direction) and "
+                "length difference. An optional set field "
                 "(e.g. 'training' / 'validation') groups the legs; the log "
                 "gives median and quartiles per set. Legs should be short and "
                 "direct (no detours to intermediate places), and digitised in "

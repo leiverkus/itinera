@@ -4,7 +4,10 @@
 import numpy as np
 import pytest
 
-from core.validation import pdi, buffer_overlap, mean_pairwise_overlap
+from core.validation import (
+    _densify, _point_to_polyline_dist, buffer_overlap, leg_metrics,
+    max_deviation, mean_pairwise_overlap, pdi,
+)
 
 
 def test_identical_lines_have_zero_pdi():
@@ -343,3 +346,46 @@ def test_coincident_and_touching_edges():
         moved[1:-1] += rng.normal(0, 1e-7, (9, 2))
         assert pdi(a, b)["area"] == pytest.approx(
             pdi(a, moved)["area"], abs=1e-2)
+
+
+def test_max_deviation_known_distances():
+    ref = [(0, 0), (1000, 0)]
+    assert max_deviation(ref, ref, 5) == 0.0
+    # a bend of the model and the same bend of the reference count alike
+    bend = [(0, 0), (500, 120), (1000, 0)]
+    assert max_deviation(bend, ref, 5) == pytest.approx(120)
+    assert max_deviation(ref, bend, 5) >= 500 * 120 / np.hypot(500, 120) - 5
+    # parallel lines
+    assert max_deviation([(0, 30), (1000, 30)], ref, 5) == pytest.approx(30)
+
+
+def test_max_deviation_sees_a_detour_of_either_line():
+    ref = [(0, 0), (1000, 0)]
+    spur = [(0, 0), (500, 0), (500, 300), (500, 0), (1000, 0)]
+    assert max_deviation(ref, spur, 5) == pytest.approx(300)
+    assert max_deviation(spur, ref, 5) == pytest.approx(300)
+    assert leg_metrics(spur, ref, 100)["max_dev_m"] == pytest.approx(300)
+
+
+def test_max_deviation_is_symmetric_and_within_the_step():
+    rng = np.random.default_rng(3)
+    for _ in range(10):
+        a = np.cumsum(rng.normal(20, 40, (60, 2)), axis=0)
+        b = np.cumsum(rng.normal(20, 40, (60, 2)), axis=0)
+        fine = max(_point_to_polyline_dist(_densify(a, 0.5), b).max(),
+                   _point_to_polyline_dist(_densify(b, 0.5), a).max())
+        got = max_deviation(a, b, 5)
+        assert got == max_deviation(b, a, 5)
+        assert fine - 5 <= got <= fine + 0.5
+
+
+@pytest.mark.parametrize("step", [0, -1, np.nan, np.inf])
+def test_max_deviation_rejects_bad_step(step):
+    with pytest.raises(ValueError):
+        max_deviation([(0, 0), (1, 0)], [(0, 0), (1, 0)], step)
+
+
+def test_max_deviation_degenerate_lines():
+    point = [(5, 5)]
+    assert max_deviation(point, point) == 0.0
+    assert max_deviation(point, [(5, 5), (5, 45)]) == pytest.approx(40)
