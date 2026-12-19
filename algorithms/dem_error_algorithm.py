@@ -76,17 +76,18 @@ class DemErrorAlgorithm(QgsProcessingAlgorithm):
         # 1000 m, so a tiny error can be rounded away.
         applied = applied_rmse(grid.array, grid.as_stored(perturbed))
         feedback.pushInfo("RMSE of the applied error: %.3g m" % applied)
-        if abs(applied - rmse) > 0.01 * rmse:
-            valid = int(np.count_nonzero(np.isfinite(grid.array)))
+        valid = int(np.count_nonzero(np.isfinite(grid.array)))
+        if rmse > 0 and valid < 2:
+            feedback.pushWarning(
+                "No error field was added: the DEM has %d valid cell(s), and "
+                "an error with mean 0 needs at least two. Requested RMSE "
+                "%.3g m, applied %.3g m." % (valid, rmse, applied))
+        elif rmse > 0 and abs(applied - rmse) > 0.01 * rmse:
             feedback.pushWarning(
                 "The applied error has an RMSE of %.3g m instead of the "
-                "requested %.3g m%s." % (
-                    applied, rmse,
-                    ": the DEM has %d valid cell(s), and an error with mean 0 "
-                    "needs at least two. No error field was added" % valid
-                    if valid < 2 else
-                    ": the output raster (Float32) rounds elevations too "
-                    "coarsely for an error this small"))
+                "requested %.3g m: the output raster (Float32) rounds "
+                "elevations too coarsely for an error this small."
+                % (applied, rmse))
 
         grid.write_like(out_path, perturbed)
         return {self.OUTPUT: out_path}
