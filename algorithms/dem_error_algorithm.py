@@ -83,7 +83,7 @@ class DemErrorAlgorithm(QgsProcessingAlgorithm):
                 "requested %.3g m%s." % (
                     applied, rmse,
                     ": the DEM has %d valid cell(s), and an error with mean 0 "
-                    "needs at least two. The output equals the input" % valid
+                    "needs at least two. No error field was added" % valid
                     if valid < 2 else
                     ": the output raster (Float32) rounds elevations too "
                     "coarsely for an error this small"))
