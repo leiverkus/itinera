@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """Circuit-theory connectivity: current density / pinch points, and barriers."""
 
+import numpy as np
+
 from qgis.core import (
     QgsProcessingAlgorithm, QgsProcessingParameterRasterLayer,
     QgsProcessingParameterFeatureSource, QgsProcessingParameterEnum,
@@ -171,6 +173,7 @@ class BarrierAlgorithm(QgsProcessingAlgorithm):
     WINDOW = "WINDOW"
     IMPROVED = "IMPROVED_RESISTANCE"
     OUTPUT = "OUTPUT"
+    RESTORED = "RESTORED"
 
     _NEIGHBOUR_VALS = [4, 8, 16]
 
@@ -202,6 +205,9 @@ class BarrierAlgorithm(QgsProcessingAlgorithm):
             defaultValue=1.0, minValue=0.0))
         self.addParameter(QgsProcessingParameterRasterDestination(
             self.OUTPUT, "Restoration / barrier improvement surface"))
+        self.addParameter(QgsProcessingParameterRasterDestination(
+            self.RESTORED, "Least-cost distance after restoration (optional)",
+            optional=True, createByDefault=False))
 
     def processAlgorithm(self, parameters, context, feedback):
         dem_layer = self.parameterAsRasterLayer(parameters, self.DEM, context)
@@ -213,6 +219,8 @@ class BarrierAlgorithm(QgsProcessingAlgorithm):
         window = self.parameterAsDouble(parameters, self.WINDOW, context)
         improved = self.parameterAsDouble(parameters, self.IMPROVED, context)
         out_path = self.parameterAsOutputLayer(parameters, self.OUTPUT, context)
+        restored_path = self.parameterAsOutputLayer(
+            parameters, self.RESTORED, context)
 
         grid = load_metric_grid(dem_layer, feedback.pushWarning)
         cost_fn = cf.COST_FUNCTIONS[cf.COST_FUNCTION_KEYS[fn_idx]]
@@ -242,12 +250,35 @@ class BarrierAlgorithm(QgsProcessingAlgorithm):
         feedback.pushInfo(
             "Computing restoration improvement (window = %d cells) …"
             % window_cells)
-        score = restoration_score(
+        score, restored = restoration_score(
             matrix, rows, cols, sources, targets, grid.cellsize,
-            window_cells, improved_resistance=improved, progress=progress)
+            window_cells, improved_resistance=improved, progress=progress,
+            return_restored=True)
+
+        reconnects = np.isinf(score)
+        if reconnects.any():
+            # Infinite improvement cannot be stored as a raster value.
+            score = reconnects.astype(float)
+            feedback.pushWarning(
+                "No path joins source and target: a complete barrier lies "
+                "between them. The improvement is infinite wherever one "
+                "restored window reconnects them, so the surface holds 1 "
+                "there and 0 elsewhere, NOT cost units. Cheapest reconnected "
+                "route: %.2f. To rank the windows, use the output 'Least-cost "
+                "distance after restoration' (lower is better)."
+                % restored.min())
+        elif not np.isfinite(restored).any():
+            feedback.pushWarning(
+                "No path joins source and target, and no single restored "
+                "window reconnects them. The surface is 0 everywhere. Try a "
+                "search window wider than the barrier.")
 
         grid.write_like(out_path, score.reshape(rows, cols))
-        return {self.OUTPUT: out_path}
+        outputs = {self.OUTPUT: out_path}
+        if restored_path:
+            grid.write_like(restored_path, restored.reshape(rows, cols))
+            outputs[self.RESTORED] = restored_path
+        return outputs
 
     def name(self):
         return "connectivitybarriers"
@@ -271,7 +302,13 @@ class BarrierAlgorithm(QgsProcessingAlgorithm):
                 "A moving-window approximation over the accumulated-cost corridor "
                 "surfaces (no per-cell re-solve). R' is the cost-per-metre of "
                 "restored land in the chosen cost model's units — scale-"
-                "dependent, calibrate per study.")
+                "dependent, calibrate per study.\n\n"
+                "If a complete barrier separates source and target, the "
+                "improvement is infinite: the surface then holds 1 where one "
+                "restored window reconnects them and 0 elsewhere, and the log "
+                "says so. The optional second raster gives the least-cost "
+                "distance after restoration, which ranks these windows (lower "
+                "is better). The window must be wider than the barrier.")
 
     def createInstance(self):
         return BarrierAlgorithm()

@@ -249,3 +249,25 @@ def test_herzog_vehicle_matrix_symmetric_but_slope_still_matters(
     _, cost = least_cost_path(m, a, b)
     _, minimum = corridor(m, a, b)
     assert minimum == pytest.approx(cost)
+
+
+def test_minetti_beyond_measured_range():
+    """Regression: the polynomial turns negative on steep descents and
+    was clipped to ~0, so cliffs became the cheapest route."""
+    def poly(i):
+        return (280.5 * i**5 - 58.7 * i**4 - 76.8 * i**3 + 51.9 * i**2
+                + 19.6 * i + 2.5)
+    inside = np.linspace(-0.45, 0.45, 91)
+    assert np.allclose(cf.minetti(inside, 1.0), poly(inside))
+    # Proportional to the gradient beyond it, hence dearer the steeper.
+    for edge in (-0.45, 0.45):
+        assert cf.minetti(2 * edge, 1.0) == pytest.approx(2 * poly(edge))
+    assert cf.minetti(-0.6, 1.0) > cf.minetti(0.0, 1.0)
+
+
+@pytest.mark.parametrize(
+    "key", [k for k in cf.COST_FUNCTIONS if k not in cf.NEEDS_USER_INPUT])
+def test_no_cost_minimum_at_extreme_slopes(key):
+    down = cf.COST_FUNCTIONS[key](np.linspace(-0.45, -3.0, 500), 1.0)
+    up = cf.COST_FUNCTIONS[key](np.linspace(0.45, 3.0, 500), 1.0)
+    assert np.all(np.diff(down) >= 0) and np.all(np.diff(up) >= 0)

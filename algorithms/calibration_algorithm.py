@@ -24,8 +24,7 @@ else:
     _FIELD_STRING = QVariant.String
 
 from ..core.calibration import calibrate, expand_grid, parse_grid_spec
-from ..core.conductance import build_conductance
-from ..core.multicriteria import composite_friction
+from ..core.snap import passable_by_data
 from ..core import cost_functions as cf
 from ._raster_params import (
     load_aligned_raster, load_metric_grid, warn_if_large,
@@ -161,30 +160,26 @@ class CalibrationAlgorithm(QgsProcessingAlgorithm):
             n_layers=len(penalty))
         candidates = expand_grid(spec)
 
-        base_fn = cf.COST_FUNCTIONS[spec["cost_fn"][0]
-                                    if "cost_fn" in spec else fn_key]
         xform = make_transform(
             legs_src.sourceCrs(), dem_layer.crs(), context.transformContext())
 
         def legs_on(grid_, multiplier_, penalty_):
             """Read the legs on one DEM grid.
 
-            Passability for moving leg ends comes from the base model
-            (uncalibrated values, penalty weights 1). Candidates may differ
-            at the margins.
+            Whether a leg end is usable is read from the rasters, not from
+            a cost model, so all candidates get the same legs in whatever
+            order they are listed. A candidate that cannot leave a leg end
+            has a missing path there.
             """
             warn_if_large(grid_, nb, feedback)
-            mult = None
-            if penalty_:
-                mult = composite_friction(penalty_, method="additive")
-            if multiplier_ is not None:
-                mult = multiplier_ if mult is None else mult * multiplier_
-            base_matrix, _, cols = build_conductance(
-                grid_.array, grid_.cellsize, base_fn, neighbours=nb,
-                multiplier=mult, cost_params=base_params)
+            passable = passable_by_data(
+                grid_.array, grid_.cellsize, neighbours=nb,
+                multiplier=multiplier_, layers=penalty_)
             resolve = make_point_resolver(
-                self, parameters, context, base_matrix, cols, grid_.cellsize)
-            return read_legs(legs_src, grid_, cols, xform, resolve, feedback,
+                self, parameters, context, None, grid_.cols, grid_.cellsize,
+                passable=passable)
+            return read_legs(legs_src, grid_, grid_.cols, xform, resolve,
+                             feedback,
                              set_field=set_field,
                              train_value=train_value if set_field else None)
 
@@ -390,8 +385,10 @@ class CalibrationAlgorithm(QgsProcessingAlgorithm):
                 "\n\nOutputs: a ranked table of all candidates (training and "
                 "validation statistics) and, optionally, the best candidate's "
                 "paths with per-leg metrics. Candidates that leave a training "
-                "leg without a path rank last. Leg ends in impassable cells "
-                "are judged with the base model."
+                "leg without a path rank last. Whether a leg end lies in an "
+                "impassable cell is judged from the rasters (NoData, barrier "
+                "<= 0), not from a cost model, so every candidate is scored on "
+                "the same legs."
                 "\n\nWith few legs the ranking can depend on details of the "
                 "DEM. The advanced options repeat the calibration on "
                 "stochastic realisations of the DEM (simulated vertical "

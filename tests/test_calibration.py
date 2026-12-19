@@ -180,3 +180,40 @@ def test_mean_breaks_median_ties():
                     penalty_layers=[rough])
     assert res[0]["params"] == {"w1": 2.0}
     assert res[0]["train"]["mean"] == pytest.approx(0.0, abs=1e-9)
+
+
+# --- legs do not depend on the candidates -----------------
+
+def test_leg_ends_are_judged_independently_of_the_cost_model():
+    """A 30-degree slope table cannot leave the start cell of this profile,
+    Tobler can. The end cells must be usable either way, the leg must count as
+    missing for the table only, and the order of cost_fn must not matter."""
+    from core.snap import passable_by_data, passable_nodes
+    dem = np.array([[100.0] + [0.0] * 5])
+    params = {"table": "0,1\n30,3", "table_unit": "degrees"}
+    table = build_conductance(dem, 10.0, cf.slope_table, cost_params=params)[0]
+    assert not passable_nodes(table)[0]              # the old rule's verdict
+    assert passable_by_data(dem, 10.0).all()
+
+    gt = (0.0, 10.0, 0.0, 10.0, 0.0, -10.0)
+    ref = np.array([[5.0, 5.0], [55.0, 5.0]])
+    legs = [{"start": 0, "end": 5, "ref": ref, "set": "train"}]
+    runs = []
+    for order in ("slope_table, tobler", "tobler, slope_table"):
+        grid = expand_grid(parse_grid_spec("cost_fn = " + order))
+        res = calibrate(dem, gt, "tobler", legs, grid, base_params=params)
+        runs.append([(r["params"]["cost_fn"], r["train"]["n"],
+                      r["train"]["missing"]) for r in res])
+    assert runs[0] == runs[1] == [("tobler", 1, 0), ("slope_table", 0, 1)]
+
+
+def test_passable_by_data_reads_every_raster():
+    from core.snap import passable_by_data
+    dem = np.zeros((5, 5))
+    dem[0, 0] = np.nan
+    mult = np.ones((5, 5))
+    mult[1, 1] = 0.0
+    layer = np.ones((5, 5))
+    layer[2, 2] = np.nan
+    ok = passable_by_data(dem, 10.0, multiplier=mult, layers=[layer])
+    assert sorted(np.flatnonzero(~ok)) == [0, 6, 12]

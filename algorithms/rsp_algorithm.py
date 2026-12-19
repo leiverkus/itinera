@@ -6,11 +6,11 @@ from qgis.core import (
     QgsProcessingParameterFeatureSource, QgsProcessingParameterEnum,
     QgsProcessingParameterNumber, QgsProcessingParameterBoolean,
     QgsProcessingParameterRasterDestination, QgsProcessingOutputNumber,
-    QgsProcessing,
+    QgsProcessing, QgsProcessingException,
 )
 
 from ..core.conductance import build_conductance
-from ..core.rsp import rsp_passages
+from ..core.rsp import RspNumericalError, rsp_passages
 from ..core import cost_functions as cf
 from ._raster_params import (
     load_aligned_raster, load_metric_grid, warn_if_large,
@@ -132,9 +132,12 @@ class RspAlgorithm(QgsProcessingAlgorithm):
 
         feedback.pushInfo(
             "Solving RSP (theta = %g, normalise = %s) …" % (theta, normalize))
-        passages, _, distances = rsp_passages(
-            matrix, origin, dests, theta, normalize=normalize,
-            return_distance=True, progress=progress)
+        try:
+            passages, _, distances = rsp_passages(
+                matrix, origin, dests, theta, normalize=normalize,
+                return_distance=True, progress=progress)
+        except RspNumericalError as exc:
+            raise QgsProcessingException(str(exc))
 
         finite = [d for d in distances if d == d and d != float("inf")]
         for i, d in zip(dest_ids, distances):

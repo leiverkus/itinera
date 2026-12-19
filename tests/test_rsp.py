@@ -140,3 +140,77 @@ def test_normalize_on_and_off_run(slope_dem, cellsize, normalize):
     theta = 1.0 if normalize else 1e-3
     passages, _ = rsp_passages(m, s, [t], theta=theta, normalize=normalize)
     assert np.all(np.isfinite(passages)) and passages.max() == pytest.approx(1.0)
+
+
+# --- numerical range ------------------------------------
+
+def _chain_free_energy(matrix, theta):
+    """-(cbar/theta) ln z_0,n-1 on a one-row grid, summed in the log domain:
+    h_i = r_i * h_{i+1} with r_i = w_fwd / (1 - w_back * r_{i-1})."""
+    cbar = matrix.data.mean()
+    log_z, r = 0.0, 0.0
+    for i in range(matrix.shape[0] - 1):
+        fwd = matrix[i, i + 1]
+        back = matrix[i, i - 1] if i else np.inf
+        total = 1.0 / fwd + 1.0 / back
+        w_f = np.exp(-theta * fwd / cbar) / fwd / total
+        w_b = np.exp(-theta * back / cbar) / back / total
+        r = w_f / (1.0 - w_b * r)
+        log_z += np.log(r)
+    return -cbar / theta * log_z
+
+
+@pytest.mark.parametrize("n, theta", [(500, 1.0), (2500, 1.0), (1500, 40.0)])
+def test_long_path_does_not_underflow(n, theta):
+    """A reachable target on a long flat row must not come out as
+    unreachable: z_st is far below the smallest double here."""
+    m, _, _ = build_conductance(np.zeros((1, n)), 30.0, cf.tobler)
+    _, lcp_cost = least_cost_path(m, 0, n - 1)
+    passages, _, dist = rsp_passages(
+        m, 0, [n - 1], theta=theta, return_distance=True)
+    assert dist[0] == pytest.approx(_chain_free_energy(m, theta), rel=1e-9)
+    assert dist[0] > lcp_cost
+    # The only route uses every cell.
+    assert passages.min() > 0.5 and passages.max() == pytest.approx(1.0)
+
+
+def test_long_path_on_uneven_ground_stays_directional():
+    z = np.cumsum(np.random.default_rng(0).normal(0.5, 3.0, 900))[None, :]
+    up, _, _ = build_conductance(z, 30.0, cf.tobler)
+    down, _, _ = build_conductance(z[:, ::-1], 30.0, cf.tobler)
+    d_up = rsp_passages(up, 0, [899], 1.0, return_distance=True)[2][0]
+    d_back = rsp_passages(up, 899, [0], 1.0, return_distance=True)[2][0]
+    assert d_up == pytest.approx(_chain_free_energy(up, 1.0), rel=1e-9)
+    assert d_back == pytest.approx(_chain_free_energy(down, 1.0), rel=1e-9)
+    assert d_up != pytest.approx(d_back, rel=1e-3)
+
+
+def test_scaled_solution_matches_dense_fundamental_matrix(slope_dem, cellsize):
+    """The rescaling must not change the result: compare with the textbook
+    formula n_i = z_si z_it / z_st on a grid small enough for it."""
+    m, rows, cols = build_conductance(slope_dem, cellsize, cf.tobler)
+    s, t, theta = 3, rows * cols - 2, 0.7
+    cost = m.toarray()
+    cbar = m.data.mean()
+    p = np.divide(1.0, cost, out=np.zeros_like(cost), where=cost > 0)
+    w = p / p.sum(axis=1, keepdims=True) * np.exp(-theta * cost / cbar)
+    w[t] = 0.0
+    z = np.linalg.inv(np.eye(len(w)) - w)
+    expected = z[s] * z[:, t] / z[s, t]
+    passages, _, dist = rsp_passages(m, s, [t], theta, return_distance=True)
+    assert np.allclose(passages, expected / expected.max(), rtol=1e-9)
+    assert dist[0] == pytest.approx(-cbar / theta * np.log(z[s, t]))
+
+
+def test_numerical_failure_is_not_reported_as_unreachable(
+        slope_dem, cellsize, monkeypatch):
+    from core import rsp
+
+    class Broken:
+        def solve(self, b, trans="N"):
+            return np.full_like(b, np.nan)
+
+    monkeypatch.setattr(rsp, "splu", lambda a: Broken())
+    m, _, _ = build_conductance(slope_dem, cellsize, cf.tobler)
+    with pytest.raises(rsp.RspNumericalError, match="reachable"):
+        rsp_passages(m, 0, [10], theta=1.0)

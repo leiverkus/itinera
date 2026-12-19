@@ -15,19 +15,19 @@ different, non-comparable number).
 This module works on coordinate sequences (Nx2 arrays), independent of the
 raster graph, so it can validate any two lines.
 
-Limitations
------------
-The area is computed with the shoelace formula on the single polygon formed by
-``modelled`` followed by ``reference`` reversed. This is only a faithful
-"area between the lines" when the two polylines are *similar and roughly
-parallel*: they should share orientation (both digitised in the same
-direction), not self-intersect, and not cross each other. For lines that cross,
-diverge strongly, or double back, the closing polygon self-intersects and the
-shoelace area partially cancels, so the PDI is no longer a meaningful mean
-deviation. Both coordinate sequences must be in the same projected CRS (metres);
-the index is in those map units. A topologically robust area-between-lines
-(handling self-intersections) would need geometry operations beyond the
-numpy-only core and is out of scope — pre-check inputs accordingly.
+Area between the lines
+----------------------
+``modelled`` followed by ``reference`` reversed is a closed curve. The area is
+the integral of the absolute winding number of that curve: where the lines cross,
+the parts on either side of the reference **add up** instead of cancelling. (Up
+to v0.16.1 the signed shoelace formula was used, so a route swinging out equally
+to both sides scored a perfect 0.) For lines that do not cross the two agree.
+
+Limitations: both lines must be digitised in the same direction and share one
+projected CRS (metres); the index is in those map units. Ground enclosed several
+times (loops) counts as often as it is enclosed, and a spur walked out and back
+on the same line encloses nothing. Area alone therefore does not prove that two
+lines coincide — read it next to the buffer overlap.
 """
 
 import numpy as np
@@ -41,11 +41,73 @@ def _polyline_length(coords):
 
 
 def _area_between(path_a, path_b):
-    """Approximate area between two polylines via the shoelace formula on the
-    closed polygon formed by A followed by reversed B."""
+    """Unsigned area between two polylines sharing both endpoints.
+
+    Integral of ``|winding number|`` over the closed curve A + reversed B, so
+    partial areas of opposite orientation add up. Plane sweep: between two
+    neighbouring vertex abscissae every edge is a straight line; sorted by
+    height, the running sum of edge directions is the winding number of the
+    trapezoid above. Slabs in which edges cross are split at the crossings.
+    """
     poly = np.vstack([path_a, path_b[::-1]])
-    x, y = poly[:, 0], poly[:, 1]
-    return 0.5 * abs(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
+    poly = poly - poly[0]                    # keep precision at UTM magnitudes
+    extent = np.ptp(poly, axis=0)
+    if extent[1] > extent[0]:                # sweep along the longer side
+        poly = poly[:, ::-1]
+    p, q = poly, np.roll(poly, -1, axis=0)
+    keep = p[:, 0] != q[:, 0]                # vertical edges bound no trapezoid
+    p, q = p[keep], q[keep]
+    if not len(p):
+        return 0.0
+    forward = p[:, 0] < q[:, 0]
+    left = np.where(forward[:, None], p, q)
+    right = np.where(forward[:, None], q, p)
+    sign = np.where(forward, 1, -1)
+
+    xs = np.unique(poly[:, 0])
+    first = np.searchsorted(xs, left[:, 0])
+    count = np.searchsorted(xs, right[:, 0]) - first
+    # One entry per (edge, slab) pair.
+    edge = np.repeat(np.arange(len(p)), count)
+    slab = (np.arange(len(edge)) - np.repeat(np.cumsum(count) - count, count)
+            + first[edge])
+    grad = ((right[:, 1] - left[:, 1]) / (right[:, 0] - left[:, 0]))[edge]
+    y0 = left[edge, 1] + grad * (xs[slab] - left[edge, 0])
+    y1 = left[edge, 1] + grad * (xs[slab + 1] - left[edge, 0])
+
+    order = np.lexsort((y0 + y1, slab))
+    slab, y0, y1, sign = slab[order], y0[order], y1[order], sign[edge][order]
+    # Every slab's directions sum to 0 (closed curve), so one running sum does.
+    winding = np.abs(np.cumsum(sign))[:-1]
+    same = slab[1:] == slab[:-1]
+    d0, d1 = np.diff(y0), np.diff(y1)
+    tol = 1e-9 * float(extent.max())         # round-off of coincident edges
+    crossing = np.unique(slab[1:][same & ((d0 < -tol) | (d1 < -tol))])
+
+    width = np.diff(xs)
+    plain = same & ~np.isin(slab[1:], crossing)
+    area = float(np.sum((winding * 0.5 * (d0 + d1) * width[slab[1:]])[plain]))
+    start = np.searchsorted(slab, crossing, side="left")
+    stop = np.searchsorted(slab, crossing, side="right")
+    for k, a, b in zip(crossing, start, stop):
+        area += width[k] * _crossing_slab(y0[a:b], y1[a:b], sign[a:b])
+    return area
+
+
+def _crossing_slab(y0, y1, sign):
+    """``_area_between`` for one slab of unit width whose edges cross."""
+    i, j = np.triu_indices(len(y0), 1)
+    d0, d1 = y0[i] - y0[j], y1[i] - y1[j]
+    cross = d0 * d1 < 0
+    cuts = np.unique(np.concatenate(
+        [[0.0], d0[cross] / (d0[cross] - d1[cross]), [1.0]]))
+    area = 0.0
+    for a, b in zip(cuts[:-1], cuts[1:]):
+        mid = y0 + 0.5 * (a + b) * (y1 - y0)
+        order = np.argsort(mid)
+        winding = np.abs(np.cumsum(sign[order]))[:-1]
+        area += (b - a) * float(np.sum(winding * np.diff(mid[order])))
+    return area
 
 
 def pdi(modelled, reference):
@@ -53,13 +115,14 @@ def pdi(modelled, reference):
 
     PDI = (area between the modelled and reference polylines) / (straight-line
     distance between origin and destination), following the R ``leastcostpath``
-    definition. The origin/destination are taken as the first and last vertices
+    definition. Areas on either side of the reference add up (see the module
+    docstring). The origin/destination are taken as the first and last vertices
     of the *reference* path.
 
     Following ``leastcostpath``, the modelled path's **endpoints are snapped to
     the reference's** origin and destination before the area is measured. The two
     routes are meant to share O and D; if their digitised endpoints differ, the
-    closing segments of the shoelace polygon would otherwise add spurious end-cap
+    closing segments of the polygon would otherwise add spurious end-cap
     area to the index.
 
     Parameters

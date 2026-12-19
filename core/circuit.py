@@ -10,7 +10,8 @@ surface — the random-walk extreme opposite the least-cost path (McRae 2006,
 * **pinch points** — high current *within the least-cost corridor* (the
   Circuitscape "pinchpoint mapper" definition);
 * **barriers / restoration** — McRae (2012)'s moving-window improvement score
-  (no Laplacian; built on accumulated-cost corridor surfaces).
+  (no Laplacian; built on accumulated-cost corridor surfaces), for barriers that
+  impede movement and for complete ones that cut source and target apart.
 
 Classic circuit theory is an *undirected* resistor network, so the anisotropic
 conductance matrix is **symmetrised** here (``G = ½(G + Gᵀ)``). For the
@@ -136,15 +137,27 @@ def current_density(matrix, sources, targets, corridor_tolerance=None,
 
 
 def restoration_score(matrix, rows, cols, sources, targets, cellsize,
-                      window, improved_resistance=1.0, progress=None):
+                      window, improved_resistance=1.0, progress=None,
+                      return_restored=False):
     """McRae (2012) barrier / restoration improvement map.
 
     For each cell, how much the least-cost corridor between ``sources`` and
     ``targets`` would improve if a strip of land across a ``window``-cell
     neighbourhood were restored to ``improved_resistance`` (cost per metre).
     High scores mark the strongest barriers. Returns a flat array (length
-    ``rows*cols``) of non-negative improvement (cost units); 0 where no
-    improvement or unreachable.
+    ``rows*cols``) of non-negative improvement ``LCD - LCD'`` (cost units); 0
+    where there is no improvement.
+
+    **Complete barriers.** If no path joins ``sources`` and ``targets`` at all,
+    LCD is infinite, and so is the improvement wherever one restored window
+    reconnects them: the score is ``inf`` there and 0 elsewhere. These windows
+    are ranked by the cost ``LCD'`` of the route they open, not by the score. The
+    window must reach passable cells on both sides, i.e. be wider than the
+    barrier.
+
+    With ``return_restored`` the result is ``(score, restored)``, where
+    ``restored`` is the flat array of ``LCD'`` (cost units; lower is better;
+    ``inf`` where the window links nothing).
     """
     sources = ([int(sources)] if np.isscalar(sources)
                else [int(s) for s in sources])
@@ -156,10 +169,7 @@ def restoration_score(matrix, rows, cols, sources, targets, cellsize,
         matrix.transpose().tocsr(), targets).reshape(rows, cols)
 
     corridor = from_s + to_t
-    finite = corridor[np.isfinite(corridor)]
-    if not finite.size:
-        return np.zeros(rows * cols, dtype=np.float64)
-    baseline = float(finite.min())
+    baseline = float(corridor.min())         # inf if nothing joins them
 
     w = max(1, int(window))
     if progress is not None:
@@ -169,9 +179,11 @@ def restoration_score(matrix, rows, cols, sources, targets, cellsize,
     crossing = improved_resistance * w * cellsize
     improved = min_from + min_to + crossing
 
-    improvement = baseline - improved
-    improvement[~np.isfinite(improvement)] = 0.0
-    np.clip(improvement, 0.0, None, out=improvement)
+    improvement = np.zeros((rows, cols), dtype=np.float64)
+    linked = np.isfinite(improved)
+    improvement[linked] = np.maximum(baseline - improved[linked], 0.0)
     if progress is not None:
         progress(1.0)
+    if return_restored:
+        return improvement.ravel(), improved.ravel()
     return improvement.ravel()

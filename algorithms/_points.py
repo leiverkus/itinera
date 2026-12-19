@@ -117,11 +117,15 @@ def add_snap_params(alg):
     alg.addParameter(max_snap)
 
 
-def make_point_resolver(alg, parameters, context, matrix, cols, cellsize):
+def make_point_resolver(alg, parameters, context, matrix, cols, cellsize,
+                        passable=None):
     """Build a ``PointResolver`` from the snap parameters and a conductance
-    matrix (passability = a node with edges in both directions)."""
+    matrix (passability = a node with edges in both directions), or from a
+    ready ``passable`` array (then ``matrix`` may be None)."""
+    if passable is None:
+        passable = passable_nodes(matrix)
     return PointResolver(
-        passable_nodes(matrix), cols, cellsize,
+        passable, cols, cellsize,
         alg.parameterAsBoolean(parameters, SNAP, context),
         alg.parameterAsDouble(parameters, MAX_SNAP, context))
 

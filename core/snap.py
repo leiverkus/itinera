@@ -16,6 +16,8 @@ reported as before.
 import numpy as np
 from scipy.ndimage import distance_transform_edt
 
+from .conductance import build_conductance
+
 
 def passable_nodes(matrix):
     """Boolean 1D array: True where a node has both an outgoing and an incoming
@@ -28,6 +30,28 @@ def passable_nodes(matrix):
     out_deg = np.diff(csr.indptr) > 0
     in_deg = np.bincount(csr.indices, minlength=csr.shape[0]) > 0
     return out_deg & in_deg
+
+
+def passable_by_data(dem, cellsize, neighbours=8, multiplier=None,
+                     layers=None):
+    """``passable_nodes`` from the rasters alone, whatever the cost model.
+
+    Passable means: elevation, ``multiplier`` (> 0) and all penalty ``layers``
+    are given, and some neighbour can be reached. Use it to fix the end cells of
+    reference legs before comparing cost models: judged by one of the models, the
+    set of legs would depend on which model that is. A model that cannot leave
+    such a cell (e.g. a slope table that ends too early) then shows as a missing
+    path of that model.
+    """
+    blocked = np.zeros(dem.shape, dtype=bool)
+    for layer in layers or []:
+        blocked |= ~np.isfinite(layer)
+    if multiplier is not None:
+        blocked |= ~np.isfinite(multiplier) | (multiplier <= 0)
+    matrix, _, _ = build_conductance(
+        dem, cellsize, lambda slope, distance: np.full(slope.shape, distance),
+        neighbours=neighbours, multiplier=np.where(blocked, np.nan, 1.0))
+    return passable_nodes(matrix)
 
 
 def snap_to_passable(passable, n_cols, nodes, max_distance=None):
