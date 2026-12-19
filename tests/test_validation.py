@@ -245,3 +245,55 @@ def test_area_of_crossing_random_profiles_matches_integral():
                               - np.interp(fine, xb, yb))) * 1000
     area = pdi(np.column_stack([xa, ya]), np.column_stack([xb, yb]))["area"]
     assert area == pytest.approx(expected, rel=1e-5)
+
+
+def _switchbacks(n, offset):
+    """n vertices zigzagging between x = 0 and 1000, all abscissae distinct."""
+    k = np.arange(n)
+    x = np.where((k // 2 + k) % 2 == 0, 0.0, 1000.0) + 1e-3 * k
+    return np.column_stack([x, 10.0 * k + offset])
+
+
+def test_area_memory_grows_linearly_on_switchbacks():
+    """Two switchback lines, sheared so that neither axis is cheap to sweep."""
+    import tracemalloc
+    peaks = []
+    for n in (500, 2000):
+        a, b = _switchbacks(n, 3.0), _switchbacks(n, 0.0)
+        a[:, 1] += 5.0 * n * a[:, 0] / 1000.0
+        b[:, 1] += 5.0 * n * b[:, 0] / 1000.0
+        tracemalloc.start()
+        pdi(a, b)
+        peaks.append(tracemalloc.get_traced_memory()[1])
+        tracemalloc.stop()
+    assert peaks[1] < 40 * 2**20
+    assert peaks[1] < 6 * max(peaks[0], 2**20)
+
+
+@pytest.mark.parametrize("block", [1, 7, 1000])
+def test_area_does_not_depend_on_the_sweep_blocks(block, monkeypatch):
+    from core import validation
+    rng = np.random.default_rng(11)
+    a, b = rng.normal(0, 100, (60, 2)), rng.normal(0, 100, (45, 2))
+    whole = pdi(a, b)["area"]
+    monkeypatch.setattr(validation, "_SWEEP_BLOCK", block)
+    assert pdi(a, b)["area"] == pytest.approx(whole, rel=1e-12)
+
+
+def test_area_of_tangled_lines_matches_pixel_count():
+    """|winding number| integrated on a fine grid, as an independent check."""
+    rng = np.random.default_rng(2)
+    a, b = rng.uniform(0, 10, (9, 2)), rng.uniform(0, 10, (7, 2))
+    a[0], a[-1] = b[0], b[-1]
+    poly = np.vstack([a, b[::-1]])
+    g = (np.arange(1200) + 0.5) / 120.0
+    x, y = np.meshgrid(g, g)
+    winding = np.zeros(x.shape)
+    for (x0, y0), (x1, y1) in zip(poly, np.roll(poly, -1, axis=0)):
+        if y0 == y1:
+            continue
+        hit = (np.minimum(y0, y1) <= y) & (y < np.maximum(y0, y1))
+        left = x < x0 + (y - y0) * (x1 - x0) / (y1 - y0)
+        winding += np.where(hit & left, np.sign(y1 - y0), 0.0)
+    expected = np.abs(winding).sum() / 120.0**2
+    assert pdi(a, b)["area"] == pytest.approx(expected, rel=2e-3)

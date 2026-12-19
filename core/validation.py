@@ -34,6 +34,9 @@ import numpy as np
 
 _EPS = 1e-9
 
+# Edge-slab pairs handled at once in _area_between (bounds the memory).
+_SWEEP_BLOCK = 100_000
+
 
 def _polyline_length(coords):
     d = np.diff(coords, axis=0)
@@ -48,12 +51,14 @@ def _area_between(path_a, path_b):
     neighbouring vertex abscissae every edge is a straight line; sorted by
     height, the running sum of edge directions is the winding number of the
     trapezoid above. Slabs in which edges cross are split at the crossings.
+
+    Edges and slabs can pair up quadratically (switchbacks), so the slabs are
+    swept in blocks; the memory needed grows linearly with the vertex count.
     """
     poly = np.vstack([path_a, path_b[::-1]])
     poly = poly - poly[0]                    # keep precision at UTM magnitudes
-    extent = np.ptp(poly, axis=0)
-    if extent[1] > extent[0]:                # sweep along the longer side
-        poly = poly[:, ::-1]
+    if _sweep_pairs(poly[:, 1]) < _sweep_pairs(poly[:, 0]):
+        poly = poly[:, ::-1]                 # sweep along the cheaper axis
     p, q = poly, np.roll(poly, -1, axis=0)
     keep = p[:, 0] != q[:, 0]                # vertical edges bound no trapezoid
     p, q = p[keep], q[keep]
@@ -63,17 +68,46 @@ def _area_between(path_a, path_b):
     left = np.where(forward[:, None], p, q)
     right = np.where(forward[:, None], q, p)
     sign = np.where(forward, 1, -1)
+    grad = (right[:, 1] - left[:, 1]) / (right[:, 0] - left[:, 0])
+    # Round-off of coincident edges.
+    tol = 1e-9 * float(np.ptp(poly, axis=0).max())
 
     xs = np.unique(poly[:, 0])
     first = np.searchsorted(xs, left[:, 0])
-    count = np.searchsorted(xs, right[:, 0]) - first
-    # One entry per (edge, slab) pair.
-    edge = np.repeat(np.arange(len(p)), count)
+    last = np.searchsorted(xs, right[:, 0])              # exclusive
+    n_slabs = len(xs) - 1
+    per_slab = np.cumsum(np.bincount(first, minlength=n_slabs + 1)
+                         - np.bincount(last, minlength=n_slabs + 1))[:-1]
+    pairs = np.cumsum(per_slab)
+
+    area, lo = 0.0, 0
+    while lo < n_slabs:
+        done = pairs[lo - 1] if lo else 0
+        hi = max(lo + 1, int(np.searchsorted(pairs, done + _SWEEP_BLOCK,
+                                             side="right")))
+        use = np.flatnonzero((first < hi) & (last > lo))
+        area += _sweep(xs[lo:hi + 1], left[use], grad[use], sign[use],
+                       np.maximum(first[use], lo) - lo,
+                       np.minimum(last[use], hi) - lo, tol)
+        lo = hi
+    return area
+
+
+def _sweep_pairs(x):
+    """Number of edge-slab pairs when sweeping a closed polygon along ``x``."""
+    at = np.searchsorted(np.unique(x), x)
+    return int(np.abs(at - np.roll(at, -1)).sum())
+
+
+def _sweep(xs, left, grad, sign, first, last, tol):
+    """Area in the slabs between neighbouring ``xs``; edge ``k`` spans the slabs
+    ``first[k]`` to ``last[k] - 1``."""
+    count = last - first
+    edge = np.repeat(np.arange(len(count)), count)
     slab = (np.arange(len(edge)) - np.repeat(np.cumsum(count) - count, count)
             + first[edge])
-    grad = ((right[:, 1] - left[:, 1]) / (right[:, 0] - left[:, 0]))[edge]
-    y0 = left[edge, 1] + grad * (xs[slab] - left[edge, 0])
-    y1 = left[edge, 1] + grad * (xs[slab + 1] - left[edge, 0])
+    y0 = left[edge, 1] + grad[edge] * (xs[slab] - left[edge, 0])
+    y1 = left[edge, 1] + grad[edge] * (xs[slab + 1] - left[edge, 0])
 
     order = np.lexsort((y0 + y1, slab))
     slab, y0, y1, sign = slab[order], y0[order], y1[order], sign[edge][order]
@@ -81,7 +115,6 @@ def _area_between(path_a, path_b):
     winding = np.abs(np.cumsum(sign))[:-1]
     same = slab[1:] == slab[:-1]
     d0, d1 = np.diff(y0), np.diff(y1)
-    tol = 1e-9 * float(extent.max())         # round-off of coincident edges
     crossing = np.unique(slab[1:][same & ((d0 < -tol) | (d1 < -tol))])
 
     width = np.diff(xs)
@@ -95,18 +128,40 @@ def _area_between(path_a, path_b):
 
 
 def _crossing_slab(y0, y1, sign):
-    """``_area_between`` for one slab of unit width whose edges cross."""
-    i, j = np.triu_indices(len(y0), 1)
-    d0, d1 = y0[i] - y0[j], y1[i] - y1[j]
-    cross = d0 * d1 < 0
-    cuts = np.unique(np.concatenate(
-        [[0.0], d0[cross] / (d0[cross] - d1[cross]), [1.0]]))
-    area = 0.0
-    for a, b in zip(cuts[:-1], cuts[1:]):
-        mid = y0 + 0.5 * (a + b) * (y1 - y0)
-        order = np.argsort(mid)
-        winding = np.abs(np.cumsum(sign[order]))[:-1]
-        area += (b - a) * float(np.sum(winding * np.diff(mid[order])))
+    """``_area_between`` for one slab of unit width whose edges cross.
+
+    Sorted at both sides, the edges fall into groups that only cross among
+    themselves, so each group is split at its own crossings. The area
+    ``sum_k |w_k| (y_k+1 - y_k)`` is summed as ``sum_k y_k (|w_k-1| - |w_k|)``,
+    which needs no neighbours from other groups.
+    """
+    order = np.lexsort((y1, y0))
+    y0, y1, sign = y0[order], y1[order], sign[order]
+    n = len(y0)
+    rank = np.empty(n, dtype=np.int64)
+    rank[np.argsort(y1, kind="stable")] = np.arange(n)
+    stop = np.flatnonzero(np.maximum.accumulate(rank) == np.arange(n)) + 1
+    start = np.concatenate([[0], stop[:-1]])
+    winding = np.concatenate([[0], np.cumsum(sign)])     # below each edge
+
+    single = start[stop - start == 1]
+    below, above = np.abs(winding[single]), np.abs(winding[single + 1])
+    area = float(np.sum(0.5 * (y0[single] + y1[single]) * (below - above)))
+    for a, b in zip(start, stop):
+        if b - a == 1:
+            continue
+        g0, g1, gs = y0[a:b], y1[a:b], sign[a:b]
+        cuts = [np.array([0.0, 1.0])]
+        for i in range(b - a - 1):
+            d0, d1 = g0[i] - g0[i + 1:], g1[i] - g1[i + 1:]
+            cross = d0 * d1 < 0
+            cuts.append(d0[cross] / (d0[cross] - d1[cross]))
+        cuts = np.unique(np.concatenate(cuts))
+        for left, right in zip(cuts[:-1], cuts[1:]):
+            mid = g0 + 0.5 * (left + right) * (g1 - g0)
+            o = np.argsort(mid)
+            w = np.abs(winding[a] + np.concatenate([[0], np.cumsum(gs[o])]))
+            area += (right - left) * float(np.sum(mid[o] * (w[:-1] - w[1:])))
     return area
 
 

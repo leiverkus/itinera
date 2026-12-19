@@ -16,11 +16,14 @@ surface — the random-walk extreme opposite the least-cost path (McRae 2006,
 Classic circuit theory is an *undirected* resistor network, so the anisotropic
 conductance matrix is **symmetrised** here (``G = ½(G + Gᵀ)``). For the
 direction-preserving current, use the RSP tool at small ``theta`` instead
-(``core.rsp``). Pure numpy/scipy.
+(``core.rsp``). Which cells carry current is likewise decided on the symmetrised
+network: an edge passable one way only conducts, and swapping source and target
+gives the same map. The least-cost corridor stays directed. Pure numpy/scipy.
 """
 
 import numpy as np
 from scipy.sparse import csr_matrix, diags
+from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import splu
 from scipy.ndimage import minimum_filter
 
@@ -44,8 +47,9 @@ def current_density(matrix, sources, targets, corridor_tolerance=None,
     sources, targets : node index or iterable of node indices.
     corridor_tolerance : if given, also return the *pinch-point* surface — the
         current density masked to the least-cost corridor band (cells whose
-        origin->cell->target cost is within ``corridor_tolerance`` of the
-        optimum).
+        origin->cell->target cost, in the direction of travel, is within
+        ``corridor_tolerance`` of the optimum). All zero if no directed path
+        leads from ``sources`` to ``targets``.
     progress : optional callable(fraction_0_to_1).
 
     Returns
@@ -59,9 +63,12 @@ def current_density(matrix, sources, targets, corridor_tolerance=None,
     targets = ([int(targets)] if np.isscalar(targets)
                else [int(t) for t in targets])
 
-    from_s = accumulated_cost(matrix, sources)
-    to_t = accumulated_cost(matrix.transpose().tocsr(), targets)
-    active = np.isfinite(from_s) & np.isfinite(to_t)
+    # Current flows in the components of the undirected network that hold both
+    # a source and a target.
+    g_sym = _symmetric_conductance(matrix)
+    _, component = connected_components(g_sym, directed=False)
+    active = np.isin(component, np.intersect1d(component[sources],
+                                               component[targets]))
 
     current = np.zeros(n, dtype=np.float64)
     src = [s for s in sources if active[s]]
@@ -75,7 +82,6 @@ def current_density(matrix, sources, targets, corridor_tolerance=None,
     pos = np.full(n, -1, dtype=np.int64)
     pos[idx] = np.arange(idx.size)
 
-    g_sym = _symmetric_conductance(matrix)
     gs = g_sym[idx][:, idx].tocsr()
     deg = np.asarray(gs.sum(axis=1)).ravel()
     lap = diags(deg) - gs
@@ -126,7 +132,8 @@ def current_density(matrix, sources, targets, corridor_tolerance=None,
     if corridor_tolerance is None:
         return current, n
 
-    corridor = from_s + to_t
+    corridor = (accumulated_cost(matrix, sources)
+                + accumulated_cost(matrix.transpose().tocsr(), targets))
     finite = corridor[np.isfinite(corridor)]
     pinch = np.zeros(n, dtype=np.float64)
     if finite.size:
@@ -156,8 +163,10 @@ def restoration_score(matrix, rows, cols, sources, targets, cellsize,
     barrier.
 
     With ``return_restored`` the result is ``(score, restored)``, where
-    ``restored`` is the flat array of ``LCD'`` (cost units; lower is better;
-    ``inf`` where the window links nothing).
+    ``restored`` is the flat array of ``LCD'`` (cost units; lower is better):
+    the cheaper of the route through the restored window and the existing one,
+    which stays available. It is ``inf`` where the window links nothing and no
+    route exists either.
     """
     sources = ([int(sources)] if np.isscalar(sources)
                else [int(s) for s in sources])
@@ -177,11 +186,11 @@ def restoration_score(matrix, rows, cols, sources, targets, cellsize,
     min_from = minimum_filter(from_s, size=w, mode="nearest")
     min_to = minimum_filter(to_t, size=w, mode="nearest")
     crossing = improved_resistance * w * cellsize
-    improved = min_from + min_to + crossing
+    improved = np.minimum(min_from + min_to + crossing, baseline)
 
     improvement = np.zeros((rows, cols), dtype=np.float64)
     linked = np.isfinite(improved)
-    improvement[linked] = np.maximum(baseline - improved[linked], 0.0)
+    improvement[linked] = baseline - improved[linked]
     if progress is not None:
         progress(1.0)
     if return_restored:

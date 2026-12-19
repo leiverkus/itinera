@@ -39,9 +39,18 @@ solved after a diagonal similarity transform with a node potential ``u``:
 ``W~_ij = W_ij * exp(u_i - u_j)``, whose fundamental matrix is
 ``Z~_ij = Z_ij * exp(u_i - u_j)``. This changes no result — the passages
 ``z_si * z_it / z_st`` are invariant and ``ln z_st = ln z~_st - u_s`` — only the
-range of the numbers. The first potential is the least cost to the target in
-units of ``cbar / theta``, so that ``z~_it`` stays in (0, 1]; see
+range of the numbers. On short paths ``u = 0`` will do; otherwise the first
+potential is the least cost to the target in units of ``cbar / theta``, so that
+``z~_it`` stays in (0, 1]; see
 :func:`_solve_to_target`.
+
+**Accuracy at small theta.** The walk then loses almost no probability per step,
+``I - W`` is nearly singular, and where cheap and dear edges meet the walk shuttles
+between cheap cells so often that the loss drowns in the rounding of ``1 - W``.
+The loss is therefore computed on its own (``expm1``), the solutions are refined
+against residuals formed from differences, and ``1 - z~`` is solved for directly
+when ``z~`` is close to 1. What cannot be resolved this way raises
+:class:`RspNumericalError`; see :class:`_AbsorbedWalk`.
 """
 
 import numpy as np
@@ -54,12 +63,31 @@ from .lcp import accumulated_cost
 # Far above the underflow limit (~1e-308), so products of two solves are safe.
 _RESOLVED = 1e-150
 
+# Iterative refinement: stop once a correction is below _REFINED (relative),
+# fail if it is not after _MAX_REFINE rounds.
+_REFINED = 1e-10
+_MAX_REFINE = 20
+
+# Least cost (in units of cbar / theta) up to which no rescaling is tried first.
+_UNSCALED = 100.0
+
+# Largest accepted relative error of the checks in _solve_to_target.
+_CONSISTENT = 1e-6
+
 
 class RspNumericalError(ArithmeticError):
     """The RSP system could not be solved in floating point.
 
-    Raised instead of reporting a reachable destination as unreachable.
+    Raised instead of reporting a reachable destination as unreachable, or a
+    distance or passage surface that rounding has made meaningless.
     """
+
+    def __init__(self, detail="the path weights cannot be represented"):
+        super().__init__(
+            "RSP: the destination is reachable, but the result cannot be "
+            "computed reliably at this theta (%s). Use a different theta, "
+            "reduce extreme cost contrasts between neighbouring cells, or use "
+            "the least-cost path tool for the deterministic limit." % detail)
 
 
 def _reference_walk(matrix, normalize):
@@ -110,6 +138,85 @@ def _extend_potential(costs, values, resolved):
     return out
 
 
+def _split(a):
+    """Dekker split of doubles into high and low halves."""
+    c = 134217729.0 * a                      # 2**27 + 1
+    high = c - (c - a)
+    return high, a - high
+
+
+def _product(a, b):
+    """``a * b`` as rounded product and its exact rounding error."""
+    p = a * b
+    ah, al = _split(a)
+    bh, bl = _split(b)
+    return p, ((ah * bh - p) + ah * bl + al * bh) + al * bl
+
+
+class _AbsorbedWalk:
+    """The system ``A = I - W~`` of a walk absorbed at ``t``, solved accurately.
+
+    ``loss`` is ``1 - sum_j W~_ij`` per node, computed without forming the
+    difference; with it ``(A x)_i = loss_i x_i + sum_j W~_ij (x_i - x_j)``
+    needs no cancelling ``1 - W``. Residuals in this form let iterative
+    refinement repair the digits the LU factors lose.
+    """
+
+    def __init__(self, p_ref, costs, u, t):
+        n = p_ref.shape[0]
+        row = np.repeat(np.arange(n), np.diff(p_ref.indptr))
+        reduced = costs.data + u[p_ref.indices] - u[row]
+        keep = row != t                                  # t is absorbing
+        row, col = row[keep], p_ref.indices[keep]
+        p, reduced = p_ref.data[keep], reduced[keep]
+        self.n, self.row, self.col = n, row, col
+        self.w = p * np.exp(-reduced)
+        self.loss = np.bincount(row, -p * np.expm1(-reduced), minlength=n)
+        self.loss[t] = 1.0
+        self.w_t = csr_matrix((self.w, (row, col)), shape=(n, n))
+        self.w_t.eliminate_zeros()
+        try:
+            # Pivots stay on the diagonal: on an M-matrix this is stable, and
+            # it keeps every entry of z~ accurate however small it is. Row
+            # exchanges introduce cancellation that drowns the small ones.
+            self.lu = splu((identity(n, format="csr") - self.w_t).tocsc(),
+                           diag_pivot_thresh=0.0)
+        except RuntimeError:                             # exactly singular
+            raise RspNumericalError("cost contrasts too strong for this theta")
+
+    def _residual(self, b, x):
+        step = self.w * (x[self.row] - x[self.col])
+        return b - (self.loss * x
+                    + np.bincount(self.row, step, minlength=self.n))
+
+    def _residual_transposed(self, b, v):
+        # Net flow out of every node; opposite flows on an edge pair nearly
+        # cancel, so their rounding errors are carried along.
+        high, low = _product(v[self.row], self.w)
+        shape = (self.n, self.n)
+        net = np.zeros(self.n)
+        for part in (high, low):
+            flow = csr_matrix((part, (self.row, self.col)), shape=shape)
+            net += np.asarray((flow - flow.transpose()).sum(axis=1)).ravel()
+        return b - (self.loss * v + net)
+
+    def solve(self, b, weight, transposed=False):
+        """Solve ``A x = b`` (or ``A^T x = b``), refined until the correction
+        is negligible in ``weight * x`` (an array; its maximum counts)."""
+        trans = "T" if transposed else "N"
+        residual = self._residual_transposed if transposed else self._residual
+        x = self.lu.solve(b, trans=trans)
+        for _ in range(_MAX_REFINE):
+            if not np.all(np.isfinite(x)):
+                break
+            d = self.lu.solve(residual(b, x), trans=trans)
+            x = x + d
+            if (np.max(np.abs(weight * d))
+                    <= _REFINED * np.max(np.abs(weight * x))):
+                return x
+        raise RspNumericalError("cost contrasts too strong for this theta")
+
+
 def _solve_to_target(p_ref, costs, potential, s, t):
     """Scaled solves for one source ``s`` and absorbing target ``t``.
 
@@ -122,44 +229,63 @@ def _solve_to_target(p_ref, costs, potential, s, t):
     underflows at ``s``, the nodes that did resolve get their exact potential
     ``-ln z_it``, the rest are extended from them, and the system is solved
     again. Each round moves the resolved region further from ``t``.
+
+    Near the target no potential is used at all, because adding one rounds away
+    edge costs that are tiny compared with it.
     """
     n = p_ref.shape[0]
-    u = potential
-    row = np.repeat(np.arange(n), np.diff(p_ref.indptr))
-    col = p_ref.indices
-    e_t = np.zeros(n)
-    e_t[t] = 1.0
+    if s == t:
+        passages = np.zeros(n)
+        passages[s] = 1.0
+        return passages, 0.0
+    u = np.zeros(n) if potential[s] <= _UNSCALED else potential
+    unit = np.eye(1, n, t).ravel()
+    at_s = np.eye(1, n, s).ravel()
     n_resolved = 0
     while True:
-        w = p_ref.data * np.exp(u[row] - u[col] - costs.data)
-        w[p_ref.indptr[t]:p_ref.indptr[t + 1]] = 0.0    # t is absorbing
-        w_t = csr_matrix((w, col.copy(), p_ref.indptr.copy()), shape=(n, n))
-        w_t.eliminate_zeros()
-        lu = splu((identity(n, format="csr") - w_t).tocsc())
-        x = lu.solve(e_t)                               # x[i] = z~_it
+        walk = _AbsorbedWalk(p_ref, costs, u, t)
+        x = walk.lu.solve(unit)                         # x[i] = z~_it
         if not np.all(np.isfinite(x)):
-            break
+            raise RspNumericalError()
         if x[s] > _RESOLVED:
-            e_s = np.zeros(n)
-            e_s[s] = 1.0
-            y = lu.solve(e_s, trans="T")                # y[i] = z~_si
-            passages = y * (x / x[s])
-            if not np.all(np.isfinite(passages)):
-                break
-            # Round-off can leave values a few ulp below zero.
-            return np.maximum(passages, 0.0), float(u[s] - np.log(x[s]))
+            break
+        if not u.any():
+            u = potential
+            continue
         resolved = x > _RESOLVED
         if np.count_nonzero(resolved) <= n_resolved:
-            break
+            raise RspNumericalError()
         n_resolved = np.count_nonzero(resolved)
         values = u.copy()
         values[resolved] -= np.log(x[resolved])
         u = _extend_potential(costs, values, resolved)
-    raise RspNumericalError(
-        "RSP: the destination is reachable, but the path weights cannot be "
-        "represented numerically at this theta. Use a different theta "
-        "(or 'normalise costs'), a coarser or smaller DEM, or the least-cost "
-        "path tool for the deterministic limit.")
+
+    x = walk.solve(unit, at_s)
+    if not x[s] > 0.0:
+        raise RspNumericalError()
+    if x[s] > 0.5:
+        # Solve for 1 - z~ itself: ln z~ would lose it to rounding.
+        b = walk.loss.copy()
+        b[t] = 0.0
+        missing = walk.solve(b, at_s) if b.any() else b
+        log_z = float(u[s] - np.log1p(-missing[s]))
+    else:
+        log_z = float(u[s] - np.log(x[s]))
+
+    weight = np.maximum(x, 0.0) / x[s]
+    passages = walk.solve(at_s, weight, transposed=True) * weight
+    # Checks that do not depend on how the numbers were obtained: every walk
+    # ends in t exactly once, and no walk is cheaper than the shortest path.
+    # Rounding of cost + u_j - u_i shifts every edge cost by up to ~eps * max|u|,
+    # and ln z_st by that times the expected number of steps.
+    rounding = np.finfo(float).eps * np.max(np.abs(u)) * passages.sum()
+    if (not np.all(np.isfinite(passages))
+            or abs(passages[t] - 1.0) > _CONSISTENT
+            or not log_z >= potential[s] * (1.0 - _CONSISTENT)
+            or rounding > _CONSISTENT * log_z):
+        raise RspNumericalError("cost contrasts too strong for this theta")
+    # Round-off can leave values a few ulp below zero.
+    return np.maximum(passages, 0.0), log_z
 
 
 def rsp_passages(matrix, origin, destinations, theta, normalize=True,
@@ -190,7 +316,8 @@ def rsp_passages(matrix, origin, destinations, theta, normalize=True,
     Raises
     ------
     RspNumericalError
-        If a reachable destination cannot be resolved in floating point.
+        If the result for a reachable destination cannot be computed reliably
+        in floating point.
     """
     if theta <= 0:
         raise ValueError(
