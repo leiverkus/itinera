@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-19
+
 Results of RSP at small `theta` (about 0.01 and below) can change; the other
 results change only in the cases named.
 
@@ -840,7 +842,8 @@ external pip dependencies.
 - Packaged pytest suite for the GUI-free `core/` layer plus a CI workflow.
 - MIT licence.
 
-[Unreleased]: https://github.com/leiverkus/itinera/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/leiverkus/itinera/compare/v0.17.1...HEAD
+[0.17.1]: https://github.com/leiverkus/itinera/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/leiverkus/itinera/compare/v0.16.1...v0.17.0
 [0.16.1]: https://github.com/leiverkus/itinera/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/leiverkus/itinera/compare/v0.15.0...v0.16.0
