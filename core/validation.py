@@ -50,7 +50,7 @@ def _area_between(path_a, path_b):
     partial areas of opposite orientation add up. Plane sweep: between two
     neighbouring vertex abscissae every edge is a straight line; sorted by
     height, the running sum of edge directions is the winding number of the
-    trapezoid above. Slabs in which edges cross are split at the crossings.
+    trapezoid above. Where edges cross, see :func:`_crossing_slab`.
 
     Edges and slabs can pair up quadratically (switchbacks), so the slabs are
     swept in blocks; the memory needed grows linearly with the vertex count.
@@ -131,9 +131,9 @@ def _crossing_slab(y0, y1, sign):
     """``_area_between`` for one slab of unit width whose edges cross.
 
     Sorted at both sides, the edges fall into groups that only cross among
-    themselves, so each group is split at its own crossings. The area
-    ``sum_k |w_k| (y_k+1 - y_k)`` is summed as ``sum_k y_k (|w_k-1| - |w_k|)``,
-    which needs no neighbours from other groups.
+    themselves; each group is handled on its own (:func:`_crossing_group`). The
+    area ``sum_k |w_k| (y_k+1 - y_k)`` is summed per edge as
+    ``sum_k y_k (|w_k-1| - |w_k|)``, which needs no neighbours.
     """
     order = np.lexsort((y1, y0))
     y0, y1, sign = y0[order], y1[order], sign[order]
@@ -148,20 +148,42 @@ def _crossing_slab(y0, y1, sign):
     below, above = np.abs(winding[single]), np.abs(winding[single + 1])
     area = float(np.sum(0.5 * (y0[single] + y1[single]) * (below - above)))
     for a, b in zip(start, stop):
-        if b - a == 1:
-            continue
-        g0, g1, gs = y0[a:b], y1[a:b], sign[a:b]
-        cuts = [np.array([0.0, 1.0])]
-        for i in range(b - a - 1):
-            d0, d1 = g0[i] - g0[i + 1:], g1[i] - g1[i + 1:]
-            cross = d0 * d1 < 0
-            cuts.append(d0[cross] / (d0[cross] - d1[cross]))
-        cuts = np.unique(np.concatenate(cuts))
-        for left, right in zip(cuts[:-1], cuts[1:]):
-            mid = g0 + 0.5 * (left + right) * (g1 - g0)
-            o = np.argsort(mid)
-            w = np.abs(winding[a] + np.concatenate([[0], np.cumsum(gs[o])]))
-            area += (right - left) * float(np.sum(mid[o] * (w[:-1] - w[1:])))
+        if b - a > 1:
+            area += _crossing_group(y0[a:b], y1[a:b], sign[a:b], winding[a])
+    return area
+
+
+def _crossing_group(y0, y1, sign, below):
+    """``sum_k integral of y_k (|w below k| - |w above k|)`` over a unit slab.
+
+    ``below`` is the winding number under the group. The winding number under an
+    edge changes only where that edge itself crosses another one, so every edge
+    is integrated piecewise between its own crossings. That takes one sort per
+    edge, not one per crossing in the slab.
+    """
+    n = len(y0)
+    index = np.arange(n)
+    rows = max(1, _SWEEP_BLOCK // n)
+    area = 0.0
+    for a in range(0, n, rows):
+        k = index[a:a + rows, None]
+        d0, d1 = y0[k] - y0, y1[k] - y1
+        # Order just right of the left side; coincident edges go by index.
+        tie = np.where(d1 != 0.0, d1 > 0.0, k > index)
+        under = np.where(d0 != 0.0, d0 > 0.0, tie)
+        cross = d0 * d1 < 0.0
+        at = np.divide(d0, d0 - d1, out=np.ones_like(d0), where=cross)
+        step = np.where(cross, np.where(under, -sign, sign), 0)
+        order = np.argsort(at, axis=1)
+        at = np.take_along_axis(at, order, axis=1)
+        step = np.take_along_axis(step, order, axis=1)
+        edge = np.ones((len(k), 1))
+        at = np.hstack([0.0 * edge, at, edge])
+        start = below + (under * sign).sum(axis=1, keepdims=True)
+        w = np.hstack([start, start + np.cumsum(step, axis=1)])
+        weight = np.abs(w) - np.abs(w + sign[k])
+        mid = y0[k] + 0.5 * (at[:, :-1] + at[:, 1:]) * (y1[k] - y0[k])
+        area += float(np.sum(np.diff(at, axis=1) * mid * weight))
     return area
 
 

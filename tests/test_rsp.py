@@ -298,3 +298,67 @@ def test_tiny_path_weights_on_hilly_terrain():
         x[t] = 1.0
     _, _, dist = rsp_passages(m, 0, [t], theta, return_distance=True)
     assert dist[0] == pytest.approx(-cbar / theta * np.log(x[0]), rel=1e-9)
+
+
+# --- one-way dead ends ---------------------------------------------------------
+
+@pytest.mark.parametrize("theta", [1e-3, 0.1, 1.0])
+def test_dead_end_counts_as_lost_walks(theta):
+    """0 -> 1 -> 2 with a one-way exit 0 -> 3 taken by a quarter of the walks:
+    z_02 = 0.75 exp(-theta * 10), whatever happens to node 3."""
+    m = csr_matrix(([1.0, 9.0, 3.0], ([0, 1, 0], [1, 2, 3])), shape=(4, 4))
+    passages, _, dist = rsp_passages(
+        m, 0, [2], theta, normalize=False, return_distance=True)
+    assert dist[0] == pytest.approx(10.0 - np.log(0.75) / theta, rel=1e-12)
+    assert np.allclose(passages, [1.0, 1.0, 1.0, 0.0])
+
+
+def test_random_directed_graphs_match_the_textbook_formula():
+    """Directed graphs, many with dead ends, against n_i = z_si z_it / z_st
+    from a dense solve of the whole graph."""
+    from core.lcp import accumulated_cost
+    rng = np.random.default_rng(8)
+    n, s, t = 15, 0, 14
+    checked = dead_ends = 0
+    for _ in range(60):
+        edge = rng.random((n, n)) < rng.choice([0.12, 0.2, 0.35])
+        np.fill_diagonal(edge, False)
+        cost = np.where(edge, 10.0 ** rng.uniform(-1.0, 0.5, (n, n)), 0.0)
+        m = csr_matrix(cost)
+        reach = np.isfinite(accumulated_cost(m.transpose().tocsr(), [t]))
+        if not reach[s]:
+            continue
+        dead_ends += not reach.all()
+        for theta in (0.01, 1.0):
+            p = np.divide(1.0, cost, out=np.zeros_like(cost), where=cost > 0)
+            p /= np.maximum(p.sum(axis=1, keepdims=True), 1e-300)
+            w = p * np.exp(-theta * cost / m.data.mean())
+            w[t] = 0.0
+            # Walks in a closed dead-end cycle never return; leave them out.
+            w = w[np.ix_(reach, reach)]
+            z = np.linalg.inv(np.eye(len(w)) - w)
+            i, k = np.searchsorted(np.flatnonzero(reach), [s, t])
+            expected = np.zeros(n)
+            expected[reach] = z[i] * z[:, k] / z[i, k]
+            passages, _, dist = rsp_passages(
+                m, s, [t], theta, return_distance=True)
+            assert dist[0] == pytest.approx(
+                -m.data.mean() / theta * np.log(z[i, k]), rel=1e-8)
+            assert np.allclose(passages, expected / expected.max(), atol=1e-9)
+            checked += 1
+    assert checked >= 40 and dead_ends >= 10
+
+
+def test_dead_end_in_a_slope_table_model():
+    """The same through build_conductance: a drop that can be descended but not
+    climbed back is a dead end beside the route."""
+    dem = np.array([[0.0, 0.0, 0.0], [-50.0, np.nan, np.nan]])
+    m, _, _ = build_conductance(
+        dem, 10.0, cf.slope_table, neighbours=4,
+        cost_params={"table": "-80,1\n0,1\n10,1", "table_unit": "degrees"})
+    assert m[0, 3] > 0.0 and m[3, 0] == 0.0
+    _, _, dist = rsp_passages(m, 0, [2], 1.0, normalize=False,
+                              return_distance=True)
+    # All costs are 10: 0 -> 1 with p = 1/2, 1 -> 2 or back to 0 with 1/2 each.
+    e = np.exp(-10.0)
+    assert dist[0] == pytest.approx(-np.log(0.25 * e**2 / (1 - 0.25 * e**2)))

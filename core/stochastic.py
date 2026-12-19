@@ -121,7 +121,9 @@ def add_dem_error(dem, rmse, autocorr_range, cellsize, rng,
     Parameters
     ----------
     dem : 2D float ndarray (elevations, metres); NoData as NaN is preserved.
-    rmse : float, target vertical RMSE in metres (<= 0 returns ``dem`` unchanged).
+    rmse : float, target vertical RMSE in metres (<= 0 returns ``dem``
+        unchanged). The error added to the valid cells has exactly this RMSE and
+        mean 0, also if part of the DEM is NoData.
     autocorr_range : float, spatial autocorrelation range in metres.
     cellsize : float, metres per pixel.
     rng : numpy.random.Generator.
@@ -146,10 +148,14 @@ def add_dem_error(dem, rmse, autocorr_range, cellsize, rng,
             dem.shape, rmse, autocorr_range, cellsize, rng,
             model=model, nugget=nugget)
 
-    # Rescale so the error over the valid area has standard deviation = rmse.
-    std = noise[finite].std() if finite.any() else 0.0
-    if std > 0:
-        noise = noise / std * rmse
+    # Centre and rescale over the valid area, so that the error there has mean 0
+    # and RMSE = rmse. Centred over the whole raster instead, a correlated field
+    # keeps a mean offset in the valid part, which adds to its RMSE.
+    if finite.any():
+        noise = noise - noise[finite].mean()
+        std = noise[finite].std()
+        if std > 0:
+            noise = noise / std * rmse
 
     out = dem.copy()
     out[finite] = dem[finite] + noise[finite]
