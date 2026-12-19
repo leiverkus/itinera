@@ -66,6 +66,11 @@ class RasterGrid:
         self.write_raster(out_path, data2d, self.gt, self.projection, nodata)
 
     @staticmethod
+    def as_stored(data2d):
+        """``data2d`` in the precision the writers store (Float32)."""
+        return np.asarray(data2d).astype(np.float32)
+
+    @staticmethod
     def write_raster(out_path, data2d, geotransform, projection,
                      nodata=-9999.0):
         """Write a 2D array as a GeoTIFF with an explicit geo-reference.
@@ -81,7 +86,7 @@ class RasterGrid:
         out.SetProjection(projection)
         band = out.GetRasterBand(1)
         filled = np.where(np.isfinite(data2d), data2d, nodata)
-        band.WriteArray(filled.astype(np.float32))
+        band.WriteArray(RasterGrid.as_stored(filled))
         band.SetNoDataValue(nodata)
         band.FlushCache()
         out = None
