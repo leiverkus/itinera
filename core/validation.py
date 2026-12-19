@@ -31,11 +31,15 @@ lines coincide — read it next to the buffer overlap.
 """
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 _EPS = 1e-9
 
 # Edge-slab pairs handled at once in _area_between (bounds the memory).
 _SWEEP_BLOCK = 100_000
+
+# Points whose distance to the other line max_deviation measures exactly.
+_FARTHEST = 64
 
 
 def _polyline_length(coords):
@@ -381,6 +385,33 @@ def normalized_deviation_area(modelled, reference):
     return res["area"] / ref_len if ref_len > 0 else float("nan")
 
 
+def max_deviation(modelled, reference, step=None):
+    """Largest distance between two polylines, in either direction.
+
+    The farthest any point of one line lies from the other (symmetric Hausdorff
+    distance), so a bend that only the reference makes counts as much as one
+    only the model makes. Both lines are sampled at their vertices and every
+    ``step`` map units (default: 1/2000 of the longer line); the result is never
+    too large and at most ``step`` too small. One outlying bend decides the
+    value: read it next to the PDI, not instead of it.
+    """
+    lines = [np.asarray(c, dtype=float) for c in (modelled, reference)]
+    if step is None:
+        step = max(_EPS, max(path_length(c) for c in lines) / 2000.0)
+    if not np.isfinite(step) or step <= 0:
+        raise ValueError("step must be finite and strictly positive (> 0)")
+    samples = [np.vstack([c, _densify(c, step)]) for c in lines]
+    out = 0.0
+    for pts, other, line in ((samples[0], samples[1], lines[1]),
+                             (samples[1], samples[0], lines[0])):
+        # Distances to the other line's samples find the farthest points fast;
+        # the exact distance to the line is only needed for those.
+        near = cKDTree(other).query(pts)[0]
+        far = pts[np.argsort(near)[-_FARTHEST:]]
+        out = max(out, float(_point_to_polyline_dist(far, line).max()))
+    return out
+
+
 def leg_metrics(modelled, reference, buffer_distance):
     """All fit metrics for one modelled path against one reference leg.
 
@@ -388,7 +419,8 @@ def leg_metrics(modelled, reference, buffer_distance):
     ``area``, ``nda_m`` (normalized deviation area, area / reference length,
     metres) and ``nda_km2_per_km`` (the same in Manière et al.'s unit),
     ``overlap_pct`` (share of the modelled path within ``buffer_distance`` of
-    the reference, Goodchild & Hunter 1997), ``reference_length``,
+    the reference, Goodchild & Hunter 1997), ``max_dev_m`` (largest distance
+    between the two lines, :func:`max_deviation`), ``reference_length``,
     ``modelled_length`` and ``length_diff`` (modelled - reference).
     Coordinates must share one projected CRS in metres.
     """
@@ -404,6 +436,7 @@ def leg_metrics(modelled, reference, buffer_distance):
         "pdi": float(res["pdi"]), "area": float(res["area"]),
         "nda_m": float(nda), "nda_km2_per_km": float(nda) / 1000.0,
         "overlap_pct": float(overlap),
+        "max_dev_m": max_deviation(modelled, reference),
         "reference_length": float(ref_len), "modelled_length": float(mod_len),
         "length_diff": float(mod_len - ref_len),
     }

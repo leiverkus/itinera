@@ -13,13 +13,15 @@ from ._points import feature_line_coords
 
 
 def read_legs(source, grid, n_cols, xform, resolve, feedback,
-              set_field=None, train_value=None):
+              set_field=None, train_value=None, unit_field=None):
     """Return a list of leg dicts for :mod:`core.calibration` / validation.
 
     Each dict has ``fid``, ``start`` / ``end`` (node indices), ``ref`` (Nx2
     coordinates in the DEM CRS), ``set_name`` (the set field's value as text,
     "" without a field) and ``set``: ``"train"`` when there is no set field or
     the value equals ``train_value`` (case-insensitive), else ``"valid"``.
+    ``unit`` is the ``unit_field``'s value as text (``None`` without a field or
+    value): legs sharing it are not independent of each other.
     Legs that cannot be used are skipped with a warning.
     """
     legs = []
@@ -52,7 +54,14 @@ def read_legs(source, grid, n_cols, xform, resolve, feedback,
             set_name = "" if value is None else str(value)
         is_train = (not set_field or train_value is None
                     or set_name.strip().lower() == train_value.strip().lower())
+        unit = None
+        if unit_field:
+            value = feat[unit_field]
+            # An empty field is None or, in older PyQt, a null QVariant.
+            if value is not None and not (
+                    hasattr(value, "isNull") and value.isNull()):
+                unit = str(value).strip() or None
         legs.append({"fid": fid, "start": nodes[0], "end": nodes[1],
-                     "ref": ref, "set_name": set_name,
+                     "ref": ref, "set_name": set_name, "unit": unit,
                      "set": "train" if is_train else "valid"})
     return legs

@@ -344,4 +344,18 @@ SYMMETRIC_COST_FUNCTIONS = frozenset({"herzog_vehicle"})
 NEEDS_USER_INPUT = frozenset({"custom_formula", "slope_table"})
 NEEDS_FORMULA = NEEDS_USER_INPUT     # backwards-compatible name
 
+# What each function minimises. Calibration names the groups that known legs
+# cannot tell apart (core.calibration.separability). The critical-slope
+# functions are a group of their own: every critical slope is a hypothesis in
+# itself (Lewis 2024, p. 867).
+COST_FUNCTION_GROUPS = {
+    "tobler": "time", "tobler_offpath": "time", "naismith": "time",
+    "irmischer_clarke": "time",
+    "herzog": "energy", "llobera_sluckin": "energy", "minetti": "energy",
+    "pandolf": "energy",
+    "wheeled": "critical slope", "pack_animal": "critical slope",
+    "herzog_vehicle": "critical slope",
+    "custom_formula": "user-defined", "slope_table": "user-defined",
+}
+
 COST_FUNCTION_KEYS = list(COST_FUNCTIONS.keys())

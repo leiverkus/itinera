@@ -271,3 +271,10 @@ def test_no_cost_minimum_at_extreme_slopes(key):
     down = cf.COST_FUNCTIONS[key](np.linspace(-0.45, -3.0, 500), 1.0)
     up = cf.COST_FUNCTIONS[key](np.linspace(0.45, 3.0, 500), 1.0)
     assert np.all(np.diff(down) >= 0) and np.all(np.diff(up) >= 0)
+
+
+def test_every_function_has_a_group():
+    assert list(cf.COST_FUNCTION_GROUPS) and (
+        set(cf.COST_FUNCTION_GROUPS) == set(cf.COST_FUNCTIONS))
+    assert {k for k, g in cf.COST_FUNCTION_GROUPS.items()
+            if g == "user-defined"} == cf.NEEDS_USER_INPUT

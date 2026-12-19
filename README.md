@@ -125,13 +125,14 @@ anisotropy. Paths are solved with `scipy.sparse.csgraph.dijkstra`.
   layer (e.g. stages of an itinerary, known road sections) the least-cost path
   between its ends is compared with the leg — PDI, **normalized deviation
   area** (area / reference length; Manière et al. 2021), buffer overlap and
-  length difference — with median and quartiles per set (e.g. training /
+  length difference, maximum deviation — with median and quartiles per set (e.g. training /
   validation).
 - **Calibrate cost model** (after Manière et al. 2021): a grid search over
   cost-function parameters, the weights of additive penalty rasters, or the
   cost function itself. Candidates are ranked on the training legs; the
   validation legs are scored but not used for ranking, since the best of many
-  training fits is optimistic.
+  training fits is optimistic. The log warns if the legs cannot tell the candidates
+  apart, e.g. time- from energy-based functions (Lewis 2024).
 - **Over several DEMs**: with few legs, a fit or a ranking can hinge on details
   of the DEM. Validation and calibration can repeat the run over stochastic
   DEM realisations or alternative DEMs and report the spread of the fit and

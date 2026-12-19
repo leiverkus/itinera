@@ -77,13 +77,15 @@ seconds, others energy or a relative cost. Turn node indices back into
 - **Validation**: `pdi` (Jan et al. 2000: area / straight-line O–D distance,
   endpoints snapped to the reference O/D), `buffer_overlap` (Goodchild & Hunter
   buffer method), `mean_pairwise_overlap` (route-stability across a set of paths),
-  `leg_metrics`, `normalized_deviation_area`, `direction_check` (A→B vs B→A).
+  `leg_metrics`, `normalized_deviation_area`, `max_deviation`, `direction_check` (A→B vs B→A).
 - **Calibration**: `calibrate` — grid search of cost parameters against known
   route legs (`evaluate_legs`, `expand_grid`, and `parse_grid_spec` for a grid
   written as text); with `variants=` (e.g. from `stochastic_variants`) it
   repeats the search over several DEMs and reports how far the ranking depends
   on the elevation model. `legs_over_variants` scores one fixed model
-  on each of them.
+  on each of them. `separability` (bootstrap over the legs, part of every
+  `calibrate` result) and `open_hypotheses` report which candidates the legs cannot
+  tell from the best one.
 - **Snapping**: `passable_nodes`, `snap_to_passable` — move points that fall on
   impassable cells to the nearest passable one.
 - **Plausibility checks**: `check_cellsize` (e.g. a cell size in degrees) and

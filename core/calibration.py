@@ -25,6 +25,13 @@ the calibrated values as relative weights for the region and data they were
 fitted to (Manière et al. 2021: they "cannot be reused outside the environment
 in which they were established").
 
+**Caveat — a best candidate is not yet a distinguishable one.** Time- and
+energy-minimising functions often give paths as different within a group as
+across groups (Lewis 2024, pp. 863–866), so a narrow first place says little.
+:func:`separability` resamples the legs and marks the candidates that they
+cannot tell from the best one; :func:`open_hypotheses` names what remains
+possible. Neither affects the ranking.
+
 **Caveat — one DEM.** With few legs the ranking can depend on details of the
 elevation model. Pass ``variants`` to :func:`calibrate` to repeat it over
 several DEMs (:mod:`core.dem_variants`).
@@ -54,6 +61,12 @@ OBJECTIVES = {
     "pdi": ("pdi", False),
     "overlap": ("overlap_pct", True),
 }
+
+# Separability test: resamples, seed, interval and fewest independent units.
+N_RESAMPLES = 1000
+RESAMPLE_SEED = 1
+INTERVAL = (5.0, 95.0)
+MIN_UNITS = 6
 
 _WEIGHT = re.compile(r"^w([1-9][0-9]*)$")
 
@@ -184,6 +197,9 @@ def calibrate(dem, gt, cost_fn_key, legs, grid, base_params=None,
         the grid).
     legs : list of ``{"start", "end", "ref", "set"}`` dicts, ``set`` being
         ``"train"`` or ``"valid"``. Only training legs rank the candidates.
+        An optional ``unit`` (e.g. the road's name) marks legs that are not
+        independent of each other, such as stages of one road or the two
+        directions of one leg; the separability test resamples them together.
     grid : list of candidate dicts (from :func:`expand_grid`).
     base_params : cost parameters that are not calibrated (e.g. a formula or
         table, or fixed Pandolf values); the candidate's values override them.
@@ -203,7 +219,8 @@ def calibrate(dem, gt, cost_fn_key, legs, grid, base_params=None,
     Returns
     -------
     list of result dicts, best first: ``{"rank", "params", "label", "train",
-    "valid", "train_legs", "valid_legs", "variants"}``; ``train`` / ``valid``
+    "valid", "train_legs", "valid_legs", "variants", "separability"}``;
+    ``train`` / ``valid``
     are :func:`core.validation.summarise` dicts of the objective metric on
     ``dem`` plus ``missing`` (legs without a path) and the medians of the other
     metrics. Candidates leaving a training leg without a path (with variants:
@@ -217,6 +234,11 @@ def calibrate(dem, gt, cost_fn_key, legs, grid, base_params=None,
     without a path, summed over the variants) and ``first`` (share of the
     variants in which the candidate is the best one on that set; ties are
     shared; NaN without legs).
+
+    ``separability`` holds for ``train`` and ``valid`` whether the legs of that
+    set can tell the candidate from the set's best one, see
+    :func:`separability`. On the validation legs the best one need not be the
+    candidate ranked first.
     """
     if objective not in OBJECTIVES:
         raise CalibrationError("objective must be one of %s"
@@ -244,6 +266,7 @@ def calibrate(dem, gt, cost_fn_key, legs, grid, base_params=None,
                 evaluate_legs(matrix, valid_, cols, gt_, buffer_distance))
 
     results = []
+    values = {"train": [], "valid": []}      # [candidate][DEM] -> per-leg fit
     for cand in grid:
         tr, va = score(cand, dem, gt, train, valid, multiplier, penalty_layers)
         results.append({
@@ -251,10 +274,13 @@ def calibrate(dem, gt, cost_fn_key, legs, grid, base_params=None,
             "train": _summary(tr, metric), "valid": _summary(va, metric),
             "train_legs": tr, "valid_legs": va, "variants": None,
         })
+        values["train"].append([_values(tr, metric)])
+        values["valid"].append([_values(va, metric)])
         done += 1
         step()
 
     if variants is not None:
+        values = {name: [[] for _ in grid] for name in values}
         runs = []           # runs[variant][candidate] = (train, valid) summary
         for variant in variants:
             vgt = variant.get("gt", gt)
@@ -265,12 +291,14 @@ def calibrate(dem, gt, cost_fn_key, legs, grid, base_params=None,
             vvalid = [v for v, leg in zip(vlegs, legs)
                       if leg.get("set") == "valid"]
             row = []
-            for cand in grid:
+            for k, cand in enumerate(grid):
                 tr, va = score(
                     cand, variant["dem"], vgt, vtrain, vvalid,
                     variant.get("multiplier", multiplier),
                     variant.get("penalty_layers", penalty_layers))
                 row.append((_summary(tr, metric), _summary(va, metric)))
+                values["train"][k].append(_values(tr, metric))
+                values["valid"][k].append(_values(va, metric))
                 done += 1
                 step()
             runs.append(row)
@@ -278,13 +306,24 @@ def calibrate(dem, gt, cost_fn_key, legs, grid, base_params=None,
             raise CalibrationError("no DEM variants")
         _add_variant_stats(results, runs, bool(valid), larger_better)
 
-    def sort_key(r):
+    def sort_key(r, name="train"):
         if r["variants"] is None:
-            return _rank_key(r["train"], larger_better)
-        t = r["variants"]["train"]
+            return _rank_key(r[name], larger_better)
+        t = r["variants"][name]
         return _rank_key({"missing": t["missing"], "n": t["n"],
                           "median": t["mean"], "mean": t["mean_of_means"]},
                          larger_better)
+
+    for r in results:
+        r["separability"] = {}
+    for name, subset in (("train", train), ("valid", valid)):
+        keys = [sort_key(r, name) for r in results]
+        tests = separability(
+            values[name], keys.index(min(keys)),
+            units=[leg.get("unit") for leg in subset],
+            incomplete=[key[0] for key in keys], larger_better=larger_better)
+        for r, test in zip(results, tests):
+            r["separability"][name] = test
 
     results.sort(key=sort_key)
     for i, r in enumerate(results, start=1):
@@ -356,7 +395,154 @@ def _add_variant_stats(results, runs, has_valid, larger_better):
 def _summary(results, metric):
     s = summarise([r["metrics"][metric] for r in results if r is not None])
     s["missing"] = sum(1 for r in results if r is None)
-    for key in ("nda_m", "pdi", "overlap_pct", "length_diff"):
+    for key in ("nda_m", "pdi", "overlap_pct", "length_diff", "max_dev_m"):
         s["median_" + key] = summarise(
             [r["metrics"][key] for r in results if r is not None])["median"]
     return s
+
+
+def _values(results, metric):
+    """The fit metric per leg, NaN where no path exists."""
+    return [float("nan") if r is None else r["metrics"][metric]
+            for r in results]
+
+
+# --- can the legs tell the candidates apart? -------------------------------
+
+def separability(values, best, units=None, incomplete=None,
+                 larger_better=False):
+    """Can the legs tell each candidate from the best one?
+
+    Paired bootstrap: the legs are drawn with replacement, and every time the
+    median fit of the candidate is compared with that of the best one on the
+    same legs. A candidate is *separable* if it is worse over the whole 90 %
+    interval of that difference. Otherwise another sample of legs could have
+    put it first.
+
+    Parameters
+    ----------
+    values : fit per candidate, DEM and leg (``values[candidate][dem][leg]``),
+        NaN without a path. With several DEMs the mean of their medians is
+        compared, as in the ranking.
+    best : index of the best candidate.
+    units : one label per leg; legs with the same label are drawn together.
+        ``None`` or ``""`` makes a leg a unit of its own.
+    incomplete : per candidate, whether it left a leg without a path. The
+        ranking puts such candidates behind every complete one, so they count
+        as separable from a complete best candidate without a test.
+
+    Returns
+    -------
+    list of ``{"separable", "best", "diff", "low", "high", "n_units"}``, one
+    per candidate. ``diff`` is how much worse the candidate is, ``low`` /
+    ``high`` its 90 % interval. ``separable`` is ``None`` for the best
+    candidate itself and where fewer than :data:`MIN_UNITS` units are left:
+    an interval from so few draws would mean nothing.
+
+    The best candidate is chosen on the same legs, so with many candidates the
+    intervals are somewhat optimistic. "Not separable" does not mean "equally
+    good", only that these legs do not decide.
+    """
+    values = np.asarray(values, dtype=float)
+    if larger_better:
+        values = -values
+    n_legs = values.shape[2]
+    units = list(units) if units is not None else [None] * n_legs
+    # A leg without a label gets a label no text can equal.
+    units = np.unique([("0:%d" % i) if u is None or u == "" else "1:%s" % u
+                       for i, u in enumerate(units)],
+                      return_inverse=True)[1] if n_legs else np.zeros(0, int)
+    incomplete = incomplete or [False] * len(values)
+    finite = np.isfinite(values).all(axis=1)
+    draws = {}                         # usable legs -> draws per leg
+    nan = float("nan")
+    out = []
+    for k, cand in enumerate(values):
+        use = finite[k] & finite[best]
+        test = {"separable": None, "best": k == best, "diff": nan, "low": nan,
+                "high": nan, "n_units": len(np.unique(units[use]))}
+        out.append(test)
+        if use.any():
+            once = np.ones((1, int(use.sum())), dtype=np.int64)
+            test["diff"] = float(
+                (_resampled_median(cand[:, use], once)
+                 - _resampled_median(values[best][:, use], once))[0])
+        if k == best:
+            continue
+        if incomplete[k] and not incomplete[best]:
+            test["separable"] = True
+            continue
+        if test["n_units"] < MIN_UNITS:
+            continue
+        key = use.tobytes()
+        if key not in draws:
+            counts = _draw_units(units[use])
+            draws[key] = counts, _resampled_median(values[best][:, use],
+                                                   counts)
+        counts, reference = draws[key]
+        low, high = np.percentile(
+            _resampled_median(cand[:, use], counts) - reference, INTERVAL)
+        test["low"], test["high"] = float(low), float(high)
+        # Round-off between candidates with the same paths is no difference.
+        scale = float(np.abs(values[best][:, use]).max())
+        test["separable"] = bool(low > 1e-9 * scale)
+    return out
+
+
+def _draw_units(units):
+    """How often each leg is drawn, one row per resample."""
+    labels, index = np.unique(units, return_inverse=True)
+    rng = np.random.default_rng(RESAMPLE_SEED)
+    n = len(labels)
+    counts = rng.multinomial(n, np.full(n, 1.0 / n), size=N_RESAMPLES)
+    return counts[:, index]
+
+
+def _resampled_median(values, counts):
+    """Median per row of ``counts`` (how often each leg is drawn), averaged
+    over the DEMs (rows of ``values``)."""
+    total = counts.sum(axis=1)
+    rows = np.arange(len(counts))
+    out = np.zeros(len(counts))
+    for v in values:
+        order = np.argsort(v)
+        upto = np.cumsum(counts[:, order], axis=1)
+        for position in ((total - 1) // 2, total // 2):
+            at = np.argmax(upto > position[:, None], axis=1)
+            out += 0.5 * v[order][at][rows]
+    return out / len(values)
+
+
+def open_hypotheses(results, name="train", cost_fn_key=None):
+    """What the legs of one set leave open, from :func:`calibrate` results.
+
+    ``name`` is ``"train"`` or ``"valid"``; ``cost_fn_key`` the cost function
+    of candidates without a ``cost_fn`` of their own. Returns ``None`` if there
+    is nothing to compare (one candidate, or no legs), else a dict:
+
+    * ``testable``: False if the legs are too few for the test,
+    * ``n_units``: independent units among the legs,
+    * ``best``: label of the set's best candidate,
+    * ``n_open`` / ``n_total``: candidates not separable from it (itself
+      included) and candidates in all,
+    * ``groups``: their groups in ``COST_FUNCTION_GROUPS``, sorted,
+    * ``ranges``: ``{parameter: (lowest, highest)}`` among them, for the
+      numeric parameters that were varied.
+    """
+    if len(results) < 2 or not results[0][name]["n"]:
+        return None
+    tests = [r["separability"][name] for r in results]
+    best = next(i for i, t in enumerate(tests) if t["best"])
+    still = [r["params"] for r, t in zip(results, tests) if not t["separable"]]
+    ranges = {}
+    for key in results[0]["params"]:
+        if key != "cost_fn" and len({r["params"][key] for r in results}) > 1:
+            found = [p[key] for p in still]
+            ranges[key] = (min(found), max(found))
+    keys = {p.get("cost_fn", cost_fn_key) for p in still} - {None}
+    return {
+        "testable": tests[best]["n_units"] >= MIN_UNITS,
+        "n_units": tests[best]["n_units"], "best": results[best]["label"],
+        "n_open": len(still), "n_total": len(results),
+        "groups": sorted({cf.COST_FUNCTION_GROUPS[k] for k in keys}),
+        "ranges": ranges}

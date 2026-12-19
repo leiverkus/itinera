@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Calibration warns when the legs cannot tell the candidates apart.** The legs
+  are resampled 1000 times; the columns `train_separable` and `valid_separable` say
+  whether a candidate is worse than the best one over the whole 90 % interval, and
+  the log names the groups of cost functions (time, energy, critical slope) and
+  parameter values that remain possible. An optional road field keeps legs of one
+  road together. The ranking is unchanged. In the library: `separability`,
+  `open_hypotheses`, `COST_FUNCTION_GROUPS` and the leg key `unit`.
+- **Maximum deviation** `max_dev_m` as a leg metric in batch validation and
+  calibration, and `max_deviation` in the library. Reported only, not used for
+  ranking.
+
 ## [0.18.0] - 2026-12-19
 
 ### Added

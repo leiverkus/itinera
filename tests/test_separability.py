@@ -1,0 +1,181 @@
+# -*- coding: utf-8 -*-
+"""Can a set of legs tell the candidates of a calibration apart?"""
+
+import numpy as np
+import pytest
+
+from core import calibration as cal
+from core import cost_functions as cf
+from core.calibration import calibrate, open_hypotheses, separability
+
+from test_calibration import GT, _hills, _legs_from
+from core.conductance import build_conductance
+
+
+def _one_dem(*candidates):
+    return [[c] for c in candidates]
+
+
+def _noise(n=30, seed=0):
+    return np.random.default_rng(seed).lognormal(5, 0.6, n)
+
+
+def test_equal_models_are_not_separable():
+    fit = _noise()
+    best, same = separability(_one_dem(fit, fit.copy()), 0)
+    assert best["best"] and best["separable"] is None
+    assert same["separable"] is False
+    assert same["low"] == same["high"] == same["diff"] == 0.0
+
+
+def test_round_off_is_no_difference():
+    fit = _noise()
+    test = separability(_one_dem(fit, fit * (1 + 1e-13)), 0)[1]
+    assert test["separable"] is False
+
+
+def test_clear_difference_is_separable_small_one_is_not():
+    fit, rng = _noise(), np.random.default_rng(1)
+    noisy = fit * rng.lognormal(0.02, 0.5, len(fit))
+    tests = separability(_one_dem(fit, fit * 3, noisy), 0)
+    assert tests[1]["separable"] is True and tests[1]["low"] > 0
+    assert tests[2]["separable"] is False
+
+
+def test_matches_a_plain_bootstrap():
+    """Counting how often a leg is drawn equals drawing and stacking legs,
+    also when units hold different numbers of legs."""
+    rng = np.random.default_rng(5)
+    values = rng.lognormal(0, 1, (2, 3, 17))
+    units = np.repeat(np.arange(8), [1, 3, 2, 2, 4, 1, 2, 2])
+    counts = cal._draw_units(units)
+    for v in values:
+        plain = [np.mean([np.median(np.repeat(dem, c)) for dem in v])
+                 for c in counts]
+        assert np.allclose(cal._resampled_median(v, counts), plain)
+    for u in np.unique(units):      # a unit is drawn as a whole
+        part = counts[:, units == u]
+        assert np.all(part == part[:, :1])
+
+
+def test_units_keep_dependent_legs_together():
+    """Ten copies of six roads are six observations, not sixty."""
+    best = np.array([10.0, 11, 12, 13, 14, 15])
+    other = np.array([15.0, 16, 17, 18, 9, 10])
+    values = _one_dem(np.repeat(best, 10), np.repeat(other, 10))
+    roads = np.repeat(list("abcdef"), 10)
+    alone = separability(values, 0)[1]
+    together = separability(values, 0, units=roads)[1]
+    assert (alone["n_units"], together["n_units"]) == (60, 6)
+    assert alone["separable"] is True and together["separable"] is False
+
+
+def test_unlabelled_legs_are_units_of_their_own():
+    fit = _noise(8)
+    units = ["a", "a", None, "", None, "", "0:2", "2"]
+    assert separability(_one_dem(fit, fit), 0, units=units)[1]["n_units"] == 7
+
+
+def test_too_few_units_give_no_verdict():
+    fit = _noise(5)
+    test = separability(_one_dem(fit, fit * 100), 0)[1]
+    assert test["separable"] is None and np.isnan(test["low"])
+    assert test["n_units"] == 5 and test["diff"] > 0
+
+
+def test_missing_paths_follow_the_ranking():
+    """Incomplete candidates rank behind a complete best one, whatever the fit
+    on their other legs; otherwise only shared legs are compared."""
+    fit = _noise(12)
+    gap = fit.copy()
+    gap[3] = np.nan
+    values = _one_dem(fit, gap)
+    assert separability(values, 0,
+                        incomplete=[False, True])[1]["separable"] is True
+    both = separability(_one_dem(gap, fit), 0, incomplete=[True, False])[1]
+    assert both["separable"] is False and both["n_units"] == 11
+
+
+def test_no_legs():
+    tests = separability(np.zeros((2, 1, 0)), 0)
+    assert [t["separable"] for t in tests] == [None, None]
+
+
+def test_larger_better_flips_the_direction():
+    fit = np.linspace(80, 95, 20)
+    test = separability(_one_dem(fit, fit - 40), 0, larger_better=True)[1]
+    assert test["separable"] is True and test["diff"] == pytest.approx(40)
+
+
+def test_several_dems_compare_the_mean_of_the_medians():
+    fit = _noise(20)
+    # the second model is worse on one DEM and better on the other by as much
+    values = [[fit, fit], [fit + 50, fit - 50]]
+    test = separability(values, 0)[1]
+    assert test["diff"] == pytest.approx(0) and test["separable"] is False
+    assert separability([v[:1] for v in values], 0)[1]["separable"] is True
+
+
+# --- through calibrate -----------------------------------------------------
+
+@pytest.mark.parametrize("objective", ["nda", "pdi", "overlap"])
+def test_calibrate_reports_separability(objective):
+    dem = _hills()
+    legs = _legs_from(build_conductance(
+        dem, 10.0, cf.herzog_vehicle,
+        cost_params={"critical_slope": 0.06})[0])
+    grid = [{"critical_slope": v} for v in (0.03, 0.06, 0.0600001, 0.25)]
+    res = calibrate(dem, GT, "herzog_vehicle", legs, grid,
+                    objective=objective, buffer_distance=5.0)
+    by = {r["params"]["critical_slope"]: r["separability"]["train"]
+          for r in res}
+    assert res[0]["separability"]["train"]["best"]
+    assert {by[0.06]["separable"], by[0.0600001]["separable"]} == {None, False}
+    assert by[0.25]["n_units"] == 6
+    found = open_hypotheses(res, "train", "herzog_vehicle")
+    assert found["testable"] and found["groups"] == ["critical slope"]
+    low, high = found["ranges"]["critical_slope"]
+    assert low <= 0.06 < high
+    assert open_hypotheses(res, "valid", "herzog_vehicle") is None
+
+
+def test_validation_set_has_its_own_best():
+    """The training winner can be separably worse on the validation legs."""
+    dem = _hills()
+    flat = build_conductance(dem, 10.0, cf.herzog_vehicle,
+                             cost_params={"critical_slope": 0.02})[0]
+    steep = build_conductance(dem, 10.0, cf.herzog_vehicle,
+                              cost_params={"critical_slope": 5.0})[0]
+    legs = (_legs_from(flat)
+            + [dict(leg, set="valid") for leg in _legs_from(steep)])
+    res = calibrate(dem, GT, "herzog_vehicle", legs,
+                    [{"critical_slope": 0.02}, {"critical_slope": 5.0}])
+    assert res[0]["params"]["critical_slope"] == 0.02
+    assert res[0]["separability"]["train"]["best"]
+    assert not res[0]["separability"]["valid"]["best"]
+    assert res[1]["separability"]["valid"]["best"]
+
+
+def test_calibrate_passes_units_and_variants():
+    dem = _hills()
+    legs = _legs_from(build_conductance(dem, 10.0, cf.tobler)[0])
+    for leg, road in zip(legs, "aabbcc"):
+        leg["unit"] = road
+    grid = [{"cost_fn": k} for k in ("tobler", "herzog", "wheeled")]
+    plain = calibrate(dem, GT, "tobler", legs, grid)
+    same = calibrate(dem, GT, "tobler", legs, grid,
+                     variants=[{"dem": dem}] * 2)
+    found = open_hypotheses(plain)
+    assert not found["testable"] and found["n_units"] == 3
+    assert found["n_open"] == 3
+    assert found["groups"] == ["critical slope", "energy", "time"]
+    for a, b in zip(plain, same):
+        assert a["label"] == b["label"]
+        assert (a["separability"]["train"]["diff"]
+                == pytest.approx(b["separability"]["train"]["diff"]))
+
+
+def test_single_candidate_has_nothing_to_compare():
+    dem = _hills()
+    legs = _legs_from(build_conductance(dem, 10.0, cf.tobler)[0])
+    assert open_hypotheses(calibrate(dem, GT, "tobler", legs, [{}])) is None

@@ -29,7 +29,7 @@ from .circuit import current_density, restoration_score
 from .multicriteria import composite_friction
 from .validation import (
     pdi, buffer_overlap, mean_pairwise_overlap, path_length,
-    normalized_deviation_area, leg_metrics, summarise,
+    normalized_deviation_area, max_deviation, leg_metrics, summarise,
 )
 from .stochastic import (
     stochastic_lcp, add_dem_error, add_global_stochasticity,
@@ -44,7 +44,8 @@ from .grid_align import (
 from .dem_checks import check_elevation_range
 from .direction import direction_check
 from .calibration import (
-    calibrate, parse_grid_spec, expand_grid, evaluate_legs, CalibrationError,
+    calibrate, parse_grid_spec, expand_grid, evaluate_legs, separability,
+    open_hypotheses, CalibrationError,
 )
 from .dem_variants import stochastic_variants, legs_over_variants
 from .slope_table import (
@@ -80,7 +81,7 @@ __all__ = [
     "composite_friction",
     # validation
     "pdi", "buffer_overlap", "mean_pairwise_overlap", "path_length",
-    "normalized_deviation_area", "leg_metrics", "summarise",
+    "normalized_deviation_area", "max_deviation", "leg_metrics", "summarise",
     # stochastic
     "stochastic_lcp", "add_dem_error", "add_global_stochasticity",
     "applied_rmse", "simulate_error_field",
@@ -98,7 +99,7 @@ __all__ = [
     "parse_slope_table", "make_slope_table_cost", "SlopeTableError",
     # calibration against reference legs
     "calibrate", "parse_grid_spec", "expand_grid", "evaluate_legs",
-    "CalibrationError",
+    "separability", "open_hypotheses", "CalibrationError",
     # validation / calibration over DEM variants
     "stochastic_variants", "legs_over_variants",
     # direction check (forward vs reverse path)
