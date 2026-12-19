@@ -1,7 +1,7 @@
 # Itinera – Least-Cost Pathways
 
 [![core tests](https://github.com/leiverkus/itinera/actions/workflows/tests.yml/badge.svg)](https://github.com/leiverkus/itinera/actions/workflows/tests.yml)
-[![release](https://img.shields.io/badge/release-v0.16.1-2ea44f)](https://github.com/leiverkus/itinera/releases)
+[![release](https://img.shields.io/badge/release-v0.17.0-2ea44f)](https://github.com/leiverkus/itinera/releases)
 [![QGIS Plugin Repository](https://img.shields.io/badge/QGIS%20Plugin%20Repository-itinera-589632?logo=qgis&logoColor=white)](https://plugins.qgis.org/plugins/itinera/)
 [![PyPI](https://img.shields.io/pypi/v/itinera?logo=pypi&logoColor=white&label=PyPI)](https://pypi.org/project/itinera/)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.20716730.svg)](https://doi.org/10.5281/zenodo.20716730)
@@ -209,7 +209,7 @@ edge/path costs are finite and positive, friction-only surfaces are symmetric,
 and the corridor's transpose contract holds. CI runs the same suite
 (`.github/workflows/tests.yml`).
 
-## Notes & limits (v0.16.1)
+## Notes & limits (v0.17.0)
 
 - The interactive map tool's cost function and neighbourhood are set via the
   "Interactive LCP settings…" button on the Plugins toolbar (or *Plugins →
@@ -218,7 +218,11 @@ and the corridor's transpose contract holds. CI runs the same suite
   The graph algorithms warn above ~4M cells; for very large DEMs, clip or run
   *Resample DEM (block mean)* first (cuts cells by `factor²`). A true tiled
   builder with cross-tile path stitching is out of scope for now.
-- 16-neighbour reduces grid metric distortion but quadruples edge count.
+- 16-neighbour reduces grid metric distortion but quadruples edge count. Long
+  edges do not cross impassable cells, but ignore raised costs in the cells they
+  pass; diagonal steps still slip between two blocked cells touching at a corner.
+- PDI and normalized deviation area from versions up to v0.16.1 are too low where
+  the path crosses its reference; do not compare them with newer values.
 - FETE on many points is expensive; start small.
 - DEMs must be in a projected CRS in metres: a geographic CRS stops with an
   error, and degree-like cell sizes or implausible elevations are flagged.
