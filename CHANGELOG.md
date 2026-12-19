@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **RSP ignored one-way dead ends (regression in 0.17.1).** Cells from which the
+  destination cannot be reached are left out of the system; since 0.17.1 the
+  steps into them no longer counted as lost, so the free-energy distance came out
+  too low and the passages were wrong. Affected are only cost models with edges
+  passable one way (slope-cost tables, custom formulas).
+- **PDI and normalized deviation area were slow where many edges cross in one
+  place.** The work now grows with the number of edge pairs instead of crossings
+  times edges; the values are unchanged.
+- **The simulated DEM error could exceed the requested RMSE on masked DEMs.** The
+  field is now centred over the valid cells before it is scaled to the RMSE. Only
+  a constant offset changes, so slopes and paths stay the same; the output of
+  *DEM error realisation* differs.
+
 ## [0.17.1] - 2026-12-19
 
 Results of RSP at small `theta` (about 0.01 and below) can change; the other

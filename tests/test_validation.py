@@ -297,3 +297,49 @@ def test_area_of_tangled_lines_matches_pixel_count():
         winding += np.where(hit & left, np.sign(y1 - y0), 0.0)
     expected = np.abs(winding).sum() / 120.0**2
     assert pdi(a, b)["area"] == pytest.approx(expected, rel=2e-3)
+
+
+def _dense_tangle(n, rng):
+    """Every edge spans the full width, so nearly all pairs cross."""
+    k = np.arange(n)
+    return np.column_stack([np.where(k % 2, 1000.0, 0.0),
+                            rng.uniform(0, 1000, n)])
+
+
+def test_many_crossings_in_one_slab():
+    """The work must grow with the number of edge pairs, not with crossings
+    times edges (2.5 s for 800 vertices before, growing cubically)."""
+    import time
+    rng = np.random.default_rng(6)
+    a, b = _dense_tangle(600, rng), _dense_tangle(600, rng)
+    b[0], b[-1] = a[0], a[-1]
+    began = time.perf_counter()
+    area = pdi(a, b)["area"]
+    assert time.perf_counter() - began < 5.0
+    # Independent value: |winding| integrated along vertical sample lines.
+    poly = np.vstack([a, b[::-1]])
+    p, q = poly, np.roll(poly, -1, axis=0)
+    keep = p[:, 0] != q[:, 0]
+    p, q = p[keep], q[keep]
+    total = 0.0
+    xs = (np.arange(400) + 0.5) * 2.5
+    for x in xs:
+        y = p[:, 1] + (x - p[:, 0]) * (q - p)[:, 1] / (q - p)[:, 0]
+        order = np.argsort(y)
+        w = np.abs(np.cumsum(np.sign(q[:, 0] - p[:, 0])[order]))[:-1]
+        total += float(np.sum(w * np.diff(y[order])))
+    assert area == pytest.approx(total * 2.5, rel=1e-3)
+
+
+def test_coincident_and_touching_edges():
+    """Vertices on a coarse lattice: shared edges, shared vertices, overlaps.
+    Shifting one line by a hair must change the area by a hair only."""
+    rng = np.random.default_rng(9)
+    for _ in range(40):
+        a = np.round(rng.normal(0, 2, (14, 2))) * 10.0
+        b = np.round(rng.normal(0, 2, (11, 2))) * 10.0
+        b[0], b[-1] = a[0], a[-1]
+        moved = b.copy()
+        moved[1:-1] += rng.normal(0, 1e-7, (9, 2))
+        assert pdi(a, b)["area"] == pytest.approx(
+            pdi(a, moved)["area"], abs=1e-2)

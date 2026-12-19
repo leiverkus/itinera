@@ -445,3 +445,33 @@ def test_path_callback_stops_with_convergence(slope_dem, cellsize):
         min_iter=20, check_every=10, return_diagnostics=True,
         path_callback=lambda *a: seen.append(a[0]))
     assert max(seen) == d["iterations"] == len(seen)
+
+
+@pytest.mark.parametrize(
+    "model", ["exponential", "spherical", "gaussian", "gaussian_filter"])
+def test_rmse_holds_on_a_masked_dem(model):
+    """With a long range the field is nearly constant over a small valid area;
+    its mean used to come on top of the requested RMSE."""
+    dem = np.full((60, 60), np.nan)
+    dem[2:5, 2:5] = 100.0
+    for seed in range(5):
+        out = add_dem_error(dem, 5.0, 400.0, 10.0,
+                            np.random.default_rng(seed), model=model)
+        err = (out - dem)[np.isfinite(dem)]
+        assert np.sqrt(np.mean(err**2)) == pytest.approx(5.0)
+        assert err.mean() == pytest.approx(0.0, abs=1e-9)
+        assert np.isnan(out[~np.isfinite(dem)]).all()
+
+
+def test_centring_does_not_change_slopes():
+    """Only a constant is subtracted, so paths from earlier versions stand."""
+    dem = np.zeros((30, 30))
+    dem[:, 20:] = np.nan
+    rng = np.random.default_rng(3)
+    err = add_dem_error(dem, 2.0, 100.0, 10.0, rng)[:, :20]
+    from core.stochastic import simulate_error_field
+    raw = simulate_error_field((30, 30), 2.0, 100.0, 10.0,
+                               np.random.default_rng(3))[:, :20]
+    old = raw / raw.std() * 2.0
+    assert np.allclose(np.diff(err, axis=0), np.diff(old, axis=0))
+    assert np.allclose(np.diff(err, axis=1), np.diff(old, axis=1))

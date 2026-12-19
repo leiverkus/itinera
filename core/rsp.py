@@ -157,12 +157,14 @@ class _AbsorbedWalk:
     """The system ``A = I - W~`` of a walk absorbed at ``t``, solved accurately.
 
     ``loss`` is ``1 - sum_j W~_ij`` per node, computed without forming the
-    difference; with it ``(A x)_i = loss_i x_i + sum_j W~_ij (x_i - x_j)``
+    difference: the probability ``leak`` of stepping to a node outside the
+    system, from which ``t`` cannot be reached, plus what the edge costs take.
+    With it ``(A x)_i = loss_i x_i + sum_j W~_ij (x_i - x_j)``
     needs no cancelling ``1 - W``. Residuals in this form let iterative
     refinement repair the digits the LU factors lose.
     """
 
-    def __init__(self, p_ref, costs, u, t):
+    def __init__(self, p_ref, leak, costs, u, t):
         n = p_ref.shape[0]
         row = np.repeat(np.arange(n), np.diff(p_ref.indptr))
         reduced = costs.data + u[p_ref.indices] - u[row]
@@ -171,7 +173,8 @@ class _AbsorbedWalk:
         p, reduced = p_ref.data[keep], reduced[keep]
         self.n, self.row, self.col = n, row, col
         self.w = p * np.exp(-reduced)
-        self.loss = np.bincount(row, -p * np.expm1(-reduced), minlength=n)
+        self.loss = leak + np.bincount(row, -p * np.expm1(-reduced),
+                                       minlength=n)
         self.loss[t] = 1.0
         self.w_t = csr_matrix((self.w, (row, col)), shape=(n, n))
         self.w_t.eliminate_zeros()
@@ -217,11 +220,13 @@ class _AbsorbedWalk:
         raise RspNumericalError("cost contrasts too strong for this theta")
 
 
-def _solve_to_target(p_ref, costs, potential, s, t):
+def _solve_to_target(p_ref, leak, costs, potential, s, t):
     """Scaled solves for one source ``s`` and absorbing target ``t``.
 
-    ``costs`` are the edge costs times ``theta / cbar``; ``potential`` is the
-    least cost to ``t`` on them. Returns ``(passages, -ln z_st)``.
+    ``p_ref`` and ``costs`` are restricted to the nodes that can reach ``t``;
+    ``leak`` is each node's probability of leaving them. ``costs`` are the edge
+    costs times ``theta / cbar``; ``potential`` is the least cost to ``t`` on
+    them. Returns ``(passages, -ln z_st)``.
 
     With the least-cost potential ``z~_it`` is the probability that the
     reference walk, killed in proportion to its detour, reaches ``t``: in
@@ -243,7 +248,7 @@ def _solve_to_target(p_ref, costs, potential, s, t):
     at_s = np.eye(1, n, s).ravel()
     n_resolved = 0
     while True:
-        walk = _AbsorbedWalk(p_ref, costs, u, t)
+        walk = _AbsorbedWalk(p_ref, leak, costs, u, t)
         x = walk.lu.solve(unit)                         # x[i] = z~_it
         if not np.all(np.isfinite(x)):
             raise RspNumericalError()
@@ -340,14 +345,18 @@ def rsp_passages(matrix, origin, destinations, theta, normalize=True,
     total = len(destinations)
     for k, t in enumerate(destinations):
         # Active set = nodes that can reach t. All s->t walks stay within it,
-        # so restricting the linear system to it is exact. Reachability is
+        # so restricting the linear system to it is exact, provided the steps
+        # into one-way dead ends outside it count as lost. Reachability is
         # decided here, on the graph, never from the size of z_st.
         potential = accumulated_cost(reverse, [t])
         active = np.isfinite(potential)
         if active[origin]:
             idx = np.flatnonzero(active)
+            outside = p_ref.copy()
+            outside.data[active[outside.indices]] = 0.0
+            leak = np.asarray(outside.sum(axis=1)).ravel()[idx]
             passed, log_z = _solve_to_target(
-                p_ref[idx][:, idx].tocsr(), scaled[idx][:, idx].tocsr(),
+                p_ref[idx][:, idx].tocsr(), leak, scaled[idx][:, idx].tocsr(),
                 potential[idx], int(np.searchsorted(idx, origin)),
                 int(np.searchsorted(idx, t)))
             passages[idx] += passed
