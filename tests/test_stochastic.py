@@ -513,3 +513,13 @@ def test_applied_rmse():
     assert applied_rmse(dem, dem + 3.0) == pytest.approx(3.0)
     out = add_dem_error(dem, 2.0, 50.0, 10.0, np.random.default_rng(0))
     assert applied_rmse(dem, out) == pytest.approx(2.0)
+
+
+def test_applied_rmse_sees_float32_rounding():
+    """What the QGIS tool reports: the error left after saving as Float32."""
+    dem = np.full((20, 20), 1000.0)
+    for rmse, stored in ((1e-6, 0.0), (0.5, 0.5)):
+        out = add_dem_error(dem, rmse, 50.0, 10.0, np.random.default_rng(0))
+        assert applied_rmse(dem, out) == pytest.approx(rmse, rel=1e-3)
+        assert applied_rmse(dem, out.astype(np.float32)) == pytest.approx(
+            stored, rel=1e-3)

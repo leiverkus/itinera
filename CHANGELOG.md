@@ -10,8 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - *DEM error realisation* logs the RMSE actually applied and warns if it differs
-  from the requested one, as with a single valid cell. New helper
-  `applied_rmse`.
+  from the requested one, as with a single valid cell or an error too small for
+  the Float32 output. New helper `applied_rmse`.
 - `add_dem_error` returns at once if the DEM has fewer than two valid cells,
   instead of simulating a field it cannot use.
 

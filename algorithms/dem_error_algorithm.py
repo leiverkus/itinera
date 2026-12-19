@@ -72,7 +72,9 @@ class DemErrorAlgorithm(QgsProcessingAlgorithm):
             grid.array, rmse, autocorr, grid.cellsize, rng,
             model=model, nugget=nugget)
 
-        applied = applied_rmse(grid.array, perturbed)
+        # Measured on the values as saved: Float32 resolves about 0.1 mm at
+        # 1000 m, so a tiny error can be rounded away.
+        applied = applied_rmse(grid.array, grid.as_stored(perturbed))
         feedback.pushInfo("RMSE of the applied error: %.3g m" % applied)
         if abs(applied - rmse) > 0.01 * rmse:
             valid = int(np.count_nonzero(np.isfinite(grid.array)))
@@ -82,7 +84,9 @@ class DemErrorAlgorithm(QgsProcessingAlgorithm):
                     applied, rmse,
                     ": the DEM has %d valid cell(s), and an error with mean 0 "
                     "needs at least two. The output equals the input" % valid
-                    if valid < 2 else ""))
+                    if valid < 2 else
+                    ": the output raster (Float32) rounds elevations too "
+                    "coarsely for an error this small"))
 
         grid.write_like(out_path, perturbed)
         return {self.OUTPUT: out_path}
