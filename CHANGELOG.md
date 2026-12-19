@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- *DEM error realisation* logs the RMSE actually applied and warns if it differs
+  from the requested one, as with a single valid cell. New helper
+  `applied_rmse`.
+- `add_dem_error` returns at once if the DEM has fewer than two valid cells,
+  instead of simulating a field it cannot use.
+
 ### Documentation
 
 - `add_dem_error` names its edge case: a DEM with a single valid cell gets no

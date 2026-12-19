@@ -33,7 +33,7 @@ from .validation import (
 )
 from .stochastic import (
     stochastic_lcp, add_dem_error, add_global_stochasticity,
-    simulate_error_field,
+    applied_rmse, simulate_error_field,
 )
 from .grid_align import (
     xy_to_rowcol,
@@ -83,7 +83,7 @@ __all__ = [
     "normalized_deviation_area", "leg_metrics", "summarise",
     # stochastic
     "stochastic_lcp", "add_dem_error", "add_global_stochasticity",
-    "simulate_error_field",
+    "applied_rmse", "simulate_error_field",
     # grid / alignment
     "xy_to_rowcol",
     "check_regular_geotransform", "assert_regular_geotransform",

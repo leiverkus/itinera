@@ -8,7 +8,7 @@ from core import cost_functions as cf
 from core.conductance import build_conductance
 from core.lcp import least_cost_path
 from core.stochastic import (
-    add_dem_error, add_global_stochasticity, stochastic_lcp,
+    add_dem_error, add_global_stochasticity, applied_rmse, stochastic_lcp,
     simulate_error_field, _max_ci_error,
 )
 
@@ -486,3 +486,30 @@ def test_single_valid_cell_gets_no_error(model):
     out = add_dem_error(dem, 5.0, 100.0, 10.0, np.random.default_rng(0),
                         model=model)
     assert np.array_equal(out, dem, equal_nan=True)
+
+
+@pytest.mark.parametrize("valid", [0, 1])
+@pytest.mark.parametrize("model", ["exponential", "gaussian_filter"])
+def test_no_field_is_simulated_without_two_valid_cells(valid, model):
+    class NoRandomNumbers:
+        def standard_normal(self, *args, **kwargs):
+            raise AssertionError("an error field was simulated")
+
+    dem = np.full((8, 8), np.nan)
+    dem.flat[:valid] = 100.0
+    out = add_dem_error(dem, 5.0, 100.0, 10.0, NoRandomNumbers(), model=model)
+    assert out is not dem and np.array_equal(out, dem, equal_nan=True)
+    assert applied_rmse(dem, out) == 0.0
+    # Wrong parameters are still reported.
+    with pytest.raises(ValueError, match="model"):
+        add_dem_error(dem, 5.0, 100.0, 10.0, NoRandomNumbers(), model="linear")
+    with pytest.raises(ValueError, match="nugget"):
+        add_dem_error(dem, 5.0, 100.0, 10.0, NoRandomNumbers(), nugget=1.0)
+
+
+def test_applied_rmse():
+    dem = np.full((6, 6), 100.0)
+    dem[0] = np.nan
+    assert applied_rmse(dem, dem + 3.0) == pytest.approx(3.0)
+    out = add_dem_error(dem, 2.0, 50.0, 10.0, np.random.default_rng(0))
+    assert applied_rmse(dem, out) == pytest.approx(2.0)

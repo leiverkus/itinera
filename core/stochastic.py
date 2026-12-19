@@ -55,6 +55,14 @@ def _covariance(h, vrange, model):
         "model must be one of %s or 'gaussian_filter'" % (_VARIOGRAM_MODELS,))
 
 
+def _check_variogram(model, nugget):
+    if model not in _VARIOGRAM_MODELS:
+        raise ValueError(
+            "model must be one of %s or 'gaussian_filter'" % (_VARIOGRAM_MODELS,))
+    if not 0.0 <= nugget < 1.0:
+        raise ValueError("nugget must be in [0, 1)")
+
+
 def simulate_error_field(shape, rmse, vrange, cellsize, rng,
                          model="exponential", nugget=0.0):
     """A spatially-autocorrelated Gaussian random field via FFT spectral
@@ -74,11 +82,7 @@ def simulate_error_field(shape, rmse, vrange, cellsize, rng,
 
     Returns a ``shape`` ndarray with mean 0 and std == ``rmse``.
     """
-    if model not in _VARIOGRAM_MODELS:
-        raise ValueError(
-            "model must be one of %s or 'gaussian_filter'" % (_VARIOGRAM_MODELS,))
-    if not 0.0 <= nugget < 1.0:
-        raise ValueError("nugget must be in [0, 1)")
+    _check_variogram(model, nugget)
 
     rows, cols = shape
     # Pad to a torus larger than the grid + range (circulant embedding) so the
@@ -125,7 +129,7 @@ def add_dem_error(dem, rmse, autocorr_range, cellsize, rng,
         unchanged). The error added to the valid cells has exactly this RMSE and
         mean 0, also if part of the DEM is NoData.
         Exception: with a single valid cell no error can have both, so none is
-        added and the DEM is returned unchanged.
+        simulated and the DEM is returned unchanged (:func:`applied_rmse` is 0).
     autocorr_range : float, spatial autocorrelation range in metres.
     cellsize : float, metres per pixel.
     rng : numpy.random.Generator.
@@ -138,7 +142,11 @@ def add_dem_error(dem, rmse, autocorr_range, cellsize, rng,
     if rmse <= 0:
         return dem
 
+    if model != "gaussian_filter":
+        _check_variogram(model, nugget)
     finite = np.isfinite(dem)
+    if np.count_nonzero(finite) < 2:
+        return dem.copy()                    # nothing to simulate, see above
     if model == "gaussian_filter":
         noise = rng.standard_normal(dem.shape)
         sigma = ((autocorr_range / cellsize)
@@ -153,15 +161,21 @@ def add_dem_error(dem, rmse, autocorr_range, cellsize, rng,
     # Centre and rescale over the valid area, so that the error there has mean 0
     # and RMSE = rmse. Centred over the whole raster instead, a correlated field
     # keeps a mean offset in the valid part, which adds to its RMSE.
-    if finite.any():
-        noise = noise - noise[finite].mean()
-        std = noise[finite].std()
-        if std > 0:
-            noise = noise / std * rmse
+    noise = noise - noise[finite].mean()
+    std = noise[finite].std()
+    if std > 0:
+        noise = noise / std * rmse
 
     out = dem.copy()
     out[finite] = dem[finite] + noise[finite]
     return out
+
+
+def applied_rmse(dem, perturbed):
+    """RMSE of the error in ``perturbed`` over the valid cells of ``dem``
+    (0.0 if there are none)."""
+    error = (perturbed - dem)[np.isfinite(dem)]
+    return float(np.sqrt(np.mean(error ** 2))) if error.size else 0.0
 
 
 def add_global_stochasticity(matrix, drop_fraction, rng):
