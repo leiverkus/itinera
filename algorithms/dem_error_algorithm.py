@@ -8,7 +8,7 @@ from qgis.core import (
 )
 import numpy as np
 
-from ..core.stochastic import add_dem_error
+from ..core.stochastic import add_dem_error, applied_rmse
 from ._raster_params import load_metric_grid
 
 
@@ -65,11 +65,24 @@ class DemErrorAlgorithm(QgsProcessingAlgorithm):
 
         grid = load_metric_grid(dem_layer, feedback.pushWarning)
         feedback.pushInfo(
-            "Simulating a %s error field (RMSE %.3g m, range %.3g m) …"
+            "Simulating a %s error field (requested RMSE %.3g m, range "
+            "%.3g m) …"
             % (model, rmse, autocorr))
         perturbed = add_dem_error(
             grid.array, rmse, autocorr, grid.cellsize, rng,
             model=model, nugget=nugget)
+
+        applied = applied_rmse(grid.array, perturbed)
+        feedback.pushInfo("RMSE of the applied error: %.3g m" % applied)
+        if abs(applied - rmse) > 0.01 * rmse:
+            valid = int(np.count_nonzero(np.isfinite(grid.array)))
+            feedback.pushWarning(
+                "The applied error has an RMSE of %.3g m instead of the "
+                "requested %.3g m%s." % (
+                    applied, rmse,
+                    ": the DEM has %d valid cell(s), and an error with mean 0 "
+                    "needs at least two. The output equals the input" % valid
+                    if valid < 2 else ""))
 
         grid.write_like(out_path, perturbed)
         return {self.OUTPUT: out_path}
