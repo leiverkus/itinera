@@ -475,3 +475,14 @@ def test_centring_does_not_change_slopes():
     old = raw / raw.std() * 2.0
     assert np.allclose(np.diff(err, axis=0), np.diff(old, axis=0))
     assert np.allclose(np.diff(err, axis=1), np.diff(old, axis=1))
+
+
+@pytest.mark.parametrize(
+    "model", ["exponential", "spherical", "gaussian", "gaussian_filter"])
+def test_single_valid_cell_gets_no_error(model):
+    """Mean 0 and a positive RMSE exclude each other on one cell."""
+    dem = np.full((8, 8), np.nan)
+    dem[3, 4] = 100.0
+    out = add_dem_error(dem, 5.0, 100.0, 10.0, np.random.default_rng(0),
+                        model=model)
+    assert np.array_equal(out, dem, equal_nan=True)

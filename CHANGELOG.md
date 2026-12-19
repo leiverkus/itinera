@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation
+
+- `add_dem_error` names its edge case: a DEM with a single valid cell gets no
+  error, because mean 0 and a positive RMSE exclude each other there.
+
 ## [0.17.2] - 2026-12-19
 
 ### Fixed
