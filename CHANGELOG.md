@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Net passages for RSP**: `rsp_passages(..., net=True)` and a *Net passages*
+  option in the QGIS tool (off by default, so existing models are unchanged). Steps
+  back and forth between two cells cancel, as in gdistance's net passages. This
+  is the quantity to compare with the circuit current density.
+
 ### Changed
 
 - *DEM error realisation* logs the RMSE actually applied and warns if it differs
@@ -17,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation
 
+- **The small-θ limit of RSP was described wrongly.** Help, manual and references said
+  that RSP tends to the circuit current density. The default output, total passages,
+  does not; net passages do, and only where costs do not depend on direction.
 - `add_dem_error` names its edge case: a DEM with a single valid cell gets no
   error, because mean 0 and a positive RMSE exclude each other there.
 

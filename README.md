@@ -111,8 +111,8 @@ anisotropy. Paths are solved with `scipy.sparse.csgraph.dijkstra`.
   live metric. Set a seed for reproducibility. Optionally every realisation's
   path is written out, for per-realisation statistics.
 - **Randomized shortest paths (RSP)** (Panzacchi 2015; van Etten 2017): a single
-  parameter θ tunes between the least-cost path (θ→∞) and the random-walk /
-  circuit current density (θ→0), with realistic exploratory movement in between.
+  parameter θ tunes between the least-cost path (θ→∞) and a random walk (θ→0),
+  with exploratory movement in between; total or net passages.
   Output is a movement-density surface plus the RSP free-energy distance, solved
   in pure `scipy.sparse` over the existing conductance matrix.
 - **Circuit theory** (McRae 2008, 2012): movement as electrical current flow —

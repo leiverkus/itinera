@@ -157,9 +157,10 @@ class CircuitCurrentAlgorithm(QgsProcessingAlgorithm):
                 "optional pinch-point output).\n\n"
                 "Classic circuit theory is an UNDIRECTED resistor network, so "
                 "the anisotropic conductance is symmetrised ((G+Gᵀ)/2) here. For "
-                "the direction-preserving (anisotropic) current, use the "
-                "Randomized shortest paths (RSP) tool with a small theta "
-                "instead.\n\n"
+                "direction-preserving (anisotropic) movement, use the "
+                "Randomized shortest paths (RSP) tool with net passages; on "
+                "anisotropic costs its result differs from this current, also "
+                "for small theta.\n\n"
                 "Factorises a sparse Laplacian — heavier than the Dijkstra "
                 "tools; clip or resample very large DEMs.")
 
