@@ -124,6 +124,8 @@ def add_dem_error(dem, rmse, autocorr_range, cellsize, rng,
     rmse : float, target vertical RMSE in metres (<= 0 returns ``dem``
         unchanged). The error added to the valid cells has exactly this RMSE and
         mean 0, also if part of the DEM is NoData.
+        Exception: with a single valid cell no error can have both, so none is
+        added and the DEM is returned unchanged.
     autocorr_range : float, spatial autocorrelation range in metres.
     cellsize : float, metres per pixel.
     rng : numpy.random.Generator.
