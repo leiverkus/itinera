@@ -78,7 +78,11 @@ these are in [`references.bib`](references.bib).
   `1 + Σ wᵢ·(rᵢ − 1)` on the raw values), follows Manière, Crépy & Redon
   (2021), below, whose camel model adds a navigation and a terrain multiplier
   (navigation + terrain − 1). It does not normalise, so calibrated values keep
-  their meaning and the result does not depend on the extent.
+  their meaning and the result does not depend on the extent. The value meaning
+  "no extra cost" (`neutral`, default 1) can be set, because a constant added to
+  the cost changes the optimal route, so that costs must be on a ratio scale:
+  Goodchild, M. F. (2020). Beyond Tobler's Hiking Function. *Geographical
+  Analysis* 52(4): 558–569, p. 560. doi:10.1111/gean.12253.
 
 - **Wheeled & pack-animal critical-slope costs** (`wheeled`, `pack_animal`) —
   **experimental Itinera heuristics, not calibrated published functions.**

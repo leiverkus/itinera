@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Maximum deviation** `max_dev_m` as a leg metric in batch validation and
   calibration, and `max_deviation` in the library. Reported only, not used for
   ranking.
+- **Value meaning no extra cost** for additive penalties, in *Composite friction* and
+  *Calibrate cost model* (`neutral` in `composite_friction` and `calibrate`). Until now 1
+  was assumed; rasters that use 0 gave wrong routes and wrong calibrated weights
+  without notice, or impassable ground. The default stays 1, so results do not
+  change. The log warns about values below it, and for weighted sum and
+  product it names the values taken as cheapest and costliest.
 
 ## [0.18.0] - 2026-12-19
 

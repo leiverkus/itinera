@@ -12,6 +12,9 @@ import numpy as np
 from ..core.raster_io import RasterGrid
 from ..core.multicriteria import composite_friction
 from ._raster_params import load_aligned_raster
+from ._penalty import (
+    add_neutral_param, read_neutral, report_neutral, report_range,
+)
 
 _METHODS = ["sum", "product", "additive"]
 
@@ -54,8 +57,11 @@ class MultiCriteriaFrictionAlgorithm(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterEnum(
             self.METHOD, "Combination method",
             options=["Weighted sum", "Product (geometric)",
-                     "Additive penalties on raw values: 1 + sum w*(r - 1)"],
+                     "Additive penalties on raw values: 1 + sum w*(r - zero)"],
             defaultValue=0))
+        add_neutral_param(
+            self, "Value meaning no extra cost (additive penalties only; one "
+            "number, or one per layer)")
         self.addParameter(QgsProcessingParameterNumber(
             self.OUT_MIN, "Output friction minimum (neutral = 1)",
             type=QgsProcessingParameterNumber.Double, defaultValue=1.0))
@@ -97,17 +103,22 @@ class MultiCriteriaFrictionAlgorithm(QgsProcessingAlgorithm):
                 layer, grid, ref_crs, "Penalty raster %d" % i)
             arrays.append(arr)
 
+        neutral = None
         if method == "additive":
+            neutral = read_neutral(self, parameters, context, n)
+            report_neutral(arrays, neutral, feedback)
             feedback.pushInfo(
-                "Combining raw values as 1 + sum w*(r - 1) (no normalisation; "
-                "output range and invert flags do not apply) …")
+                "Combining raw values as 1 + sum w*(r - zero), zero = %s (no "
+                "normalisation; output range and invert flags do not apply) …"
+                % ", ".join("%g" % v for v in neutral))
         else:
+            report_range(arrays, invert, feedback)
             feedback.pushInfo(
                 "Combining (%s) into a composite friction in [%g, %g] …"
                 % (method, out_min, out_max))
         composite = composite_friction(
             arrays, weights=weights, method=method, invert=invert,
-            out_range=(out_min, out_max))
+            out_range=(out_min, out_max), neutral=neutral)
 
         if method == "additive":
             finite = composite[np.isfinite(composite)]
@@ -151,6 +162,9 @@ class MultiCriteriaFrictionAlgorithm(QgsProcessingAlgorithm):
                 "ADDITIVE PENALTIES keeps the raw values instead: each layer is "
                 "a multiplier (1 = neutral, e.g. terrain 1 sandy / 3 rough) and "
                 "adds its weighted excess over 1, friction = 1 + sum w*(r - 1). "
+                "If your rasters use another value for 'no extra cost', e.g. 0, "
+                "enter it as the value meaning no extra cost; otherwise normal "
+                "ground counts as easier than normal, or as impassable. "
                 "Two unit-weight layers give navigation + terrain - 1, as "
                 "calibrated by Manière, Crépy & Redon 2021. Calibrated values "
                 "keep their meaning and the result does not depend on the "

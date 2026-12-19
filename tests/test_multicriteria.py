@@ -4,7 +4,7 @@
 import numpy as np
 import pytest
 
-from core.multicriteria import composite_friction
+from core.multicriteria import composite_friction, describe_layer
 
 A = np.array([[0.0, 1.0], [0.0, 1.0]])
 B = np.array([[0.0, 0.0], [1.0, 1.0]])
@@ -137,3 +137,49 @@ def test_additive_feeds_conductance_as_multiplier(slope_dem, cellsize):
     neg[0, 0] = 0.0
     m2, _, _ = build_conductance(slope_dem, cellsize, tobler, multiplier=neg)
     assert m2[0].nnz == 0
+
+
+# --- the value that means "no extra cost" ----------------------------------
+
+def test_neutral_default_is_one():
+    layer = np.array([[1.0, 3.0], [0.5, 2.0]])
+    plain = composite_friction([layer], weights=[0.5], method="additive")
+    assert np.array_equal(plain, composite_friction(
+        [layer], weights=[0.5], method="additive", neutral=1.0))
+
+
+def test_zero_coded_layer_equals_one_coded_layer():
+    ones = np.array([[1.0, 3.0], [1.0, np.nan]])
+    for w in (0.5, 1.0, 2.0):
+        a = composite_friction([ones], weights=[w], method="additive")
+        b = composite_friction([ones - 1], weights=[w], method="additive",
+                               neutral=0)
+        assert np.allclose(a, b, equal_nan=True)
+        assert a[0, 0] == 1.0          # normal ground keeps its cost
+
+
+def test_one_neutral_value_per_layer():
+    a, b = np.array([[0.0, 2.0]]), np.array([[1.0, 4.0]])
+    out = composite_friction([a, b], method="additive", neutral=[0, 1])
+    assert np.allclose(out, [[1.0, 6.0]])
+
+
+def test_neutral_is_checked():
+    layer = np.ones((2, 2))
+    for bad in ([0, 1], np.nan, [[0.0]], []):
+        with pytest.raises(ValueError, match="neutral"):
+            composite_friction([layer], method="additive", neutral=bad)
+    with pytest.raises(ValueError, match="additive method only"):
+        composite_friction([layer], method="sum", neutral=0)
+
+
+def test_describe_layer():
+    d = describe_layer([[0.0, 0.0], [2.0, np.nan]])
+    assert d["min"] == 0 and d["max"] == 2 and d["has_neutral"]
+    assert d["below"] == pytest.approx(2 / 3)
+    assert describe_layer([[0.0, 2.0]], neutral=0)["below"] == 0
+    assert not describe_layer([[2.0, 3.0]])["has_neutral"]
+    assert describe_layer([[np.nan]]) is None
+    stored = np.array([[0.1, 0.3]], dtype=np.float32)
+    d = describe_layer(stored, neutral=0.1)
+    assert d["below"] == 0 and d["has_neutral"]

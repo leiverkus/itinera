@@ -34,6 +34,7 @@ from ._raster_params import (
 from ._points import make_transform, add_snap_params, make_point_resolver
 from ._legs import read_legs
 from ._cost_params import add_cost_params, read_cost_params
+from ._penalty import add_neutral_param, read_neutral, report_neutral
 from ._dem_variants import add_dem_variant_params, read_dem_variants
 
 _OBJECTIVE_KEYS = ["nda", "pdi", "overlap"]
@@ -109,8 +110,11 @@ class CalibrationAlgorithm(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterMultipleLayers(
             self.PENALTY_LAYERS,
             "Penalty rasters with calibrated weights w1, w2, … (optional; "
-            "combined as 1 + sum w*(r - 1))",
+            "combined as 1 + sum w*(r - zero))",
             layerType=QgsProcessing.TypeRaster, optional=True))
+        add_neutral_param(
+            self, "Value of the penalty rasters meaning no extra cost (zero; "
+            "one number, or one per raster)")
         self.addParameter(QgsProcessingParameterString(
             self.GRID,
             "Parameter grid, e.g. critical_slope = 0.06, 0.08, 0.10; "
@@ -165,6 +169,8 @@ class CalibrationAlgorithm(QgsProcessingAlgorithm):
                     parameters, self.PENALTY_LAYERS, context) or [])]
 
         penalty = read_penalty(grid)
+        neutral = read_neutral(self, parameters, context, len(penalty))
+        report_neutral(penalty, neutral, feedback)
 
         spec = parse_grid_spec(
             self.parameterAsString(parameters, self.GRID, context),
@@ -231,7 +237,8 @@ class CalibrationAlgorithm(QgsProcessingAlgorithm):
             base_params=base_params, neighbours=nb, multiplier=multiplier,
             penalty_layers=penalty or None, objective=objective,
             buffer_distance=buffer_m, progress=progress,
-            variants=variants, n_variants=n_var)
+            variants=variants, n_variants=n_var,
+            neutral=neutral if penalty else None)
 
         outputs = {self.OUTPUT: self._write_results(
             parameters, context, spec, results)}
@@ -444,7 +451,10 @@ class CalibrationAlgorithm(QgsProcessingAlgorithm):
                 "separated by ';'. Keys: critical_slope, critical_up, "
                 "critical_down (rise/run fractions, 0.08 = 8 %), mass, load, "
                 "terrain, velocity; w1, w2, … for the weights of the penalty "
-                "rasters (combined additively, 1 + sum w*(r - 1)); cost_fn "
+                "rasters (combined additively, 1 + sum w*(r - zero), where "
+                "zero is the value meaning no extra cost, 1 unless you change "
+                "it; a wrong one gives wrong weights, even if the paths fit "
+                "perfectly); cost_fn "
                 "with registry keys (e.g. herzog_vehicle, wheeled, tobler). "
                 "Example: critical_slope = 0.06, 0.08, 0.10, 0.12; w1 = 1, 2."
                 "\n\nOutputs: a ranked table of all candidates (training and "

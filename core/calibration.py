@@ -15,7 +15,7 @@ Calibrated parameters can be
 * numeric cost-function parameters (``critical_slope``, ``critical_up``,
   ``critical_down``, ``mass``, ``load``, ``terrain``, ``velocity``),
 * the weights ``w1``, ``w2``, … of penalty rasters combined additively
-  (``1 + sum w_i (r_i - 1)``, see :mod:`core.multicriteria`), and
+  (``1 + sum w_i (r_i - neutral_i)``, see :mod:`core.multicriteria`), and
 * the cost function itself (``cost_fn``, by registry key).
 
 **Caveat — overfitting.** The best training fit is chosen from many
@@ -187,7 +187,7 @@ def evaluate_legs(matrix, legs, n_cols, gt, buffer_distance):
 def calibrate(dem, gt, cost_fn_key, legs, grid, base_params=None,
               neighbours=8, multiplier=None, penalty_layers=None,
               objective="nda", buffer_distance=100.0, progress=None,
-              variants=None, n_variants=0):
+              variants=None, n_variants=0, neutral=None):
     """Grid-search the cost model against reference legs.
 
     Parameters
@@ -206,6 +206,9 @@ def calibrate(dem, gt, cost_fn_key, legs, grid, base_params=None,
     multiplier : optional fixed multiplier raster, applied on top.
     penalty_layers : optional list of rasters combined additively with the
         candidate's weights ``w1``, ``w2``, … (default 1).
+    neutral : value of the penalty layers that means "no extra cost", one
+        number or one per layer (default 1). A wrong one is absorbed by the
+        weights: the fit can be perfect and the weight still wrong.
     objective : ``"nda"`` (median normalized deviation area in metres, lower
         is better), ``"pdi"`` (median PDI in metres, lower) or ``"overlap"``
         (median buffer overlap in %, higher). Ties on the median are broken by
@@ -260,7 +263,7 @@ def calibrate(dem, gt, cost_fn_key, legs, grid, base_params=None,
     def score(cand, dem_, gt_, train_, valid_, mult, layers):
         matrix = _candidate_matrix(
             dem_, abs(float(gt_[1])), cost_fn_key, cand, base_params,
-            neighbours, mult, layers)
+            neighbours, mult, layers, neutral)
         cols = dem_.shape[1]
         return (evaluate_legs(matrix, train_, cols, gt_, buffer_distance),
                 evaluate_legs(matrix, valid_, cols, gt_, buffer_distance))
@@ -334,7 +337,7 @@ def calibrate(dem, gt, cost_fn_key, legs, grid, base_params=None,
 
 
 def _candidate_matrix(dem, cellsize, cost_fn_key, cand, base_params,
-                      neighbours, multiplier, penalty_layers):
+                      neighbours, multiplier, penalty_layers, neutral=None):
     """Conductance matrix of one candidate's cost model."""
     params = dict(base_params or {})
     layers = list(penalty_layers or [])
@@ -348,7 +351,8 @@ def _candidate_matrix(dem, cellsize, cost_fn_key, cand, base_params,
             params[key] = float(value)
     mult = None
     if layers:
-        mult = composite_friction(layers, weights=weights, method="additive")
+        mult = composite_friction(layers, weights=weights, method="additive",
+                                  neutral=neutral)
     if multiplier is not None:
         mult = multiplier if mult is None else mult * multiplier
     return build_conductance(

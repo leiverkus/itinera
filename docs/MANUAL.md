@@ -224,7 +224,8 @@ run from the Toolbox, the graphical modeller, the Python console, or
   are aligned to it); per-layer **weights** (comma-separated, blank = equal);
   per-layer **invert** flags (`0/1`; high input → low cost); **method**
   (weighted sum, product/geometric, or additive penalties); output friction
-  **range** (default 1–10; not used by additive penalties).
+  **range** (default 1–10; not used by additive penalties); **value meaning no
+  extra cost** (default 1; additive penalties only).
 - **How it combines**: each layer is min-max normalised to 0–1, optionally
   inverted and weighted, then a weighted **arithmetic** mean (sum) or **geometric**
   mean (product) maps to the friction range. **1 = neutral, > 1 discourages,
@@ -241,6 +242,17 @@ run from the Toolbox, the graphical modeller, the Python console, or
   them). To reproduce the Manière model, combine the two rasters this way and
   use the result as the multiplier raster together with the *Slope-cost table*
   cost function and `docs/examples/slope_table_maniere2021_camel.csv`.
+- **Which value means "no extra cost"?** Costs need a true zero: adding the same
+  amount everywhere changes the best route (Goodchild 2020). Additive penalties take
+  1 as that value unless you enter another one. Example: normal ground is 0 and scree
+  is 2 in your raster, with a weight of 0.5. Read with the default, normal ground
+  costs 0.5 and scree 1.5, three times as much. With **0** as the value meaning no
+  extra cost the rule is `1 + Σ wᵢ·rᵢ`: normal ground 1, scree 2, twice as much. The log
+  warns about values below the one given and notes layers that have no such cell.
+  Values below it are allowed if you mean ground that is easier than normal.
+  *Weighted sum* and *product* have no such field: they take the **lowest value in
+  the raster** (the highest, if inverted) as the cheapest ground, which is neutral with the
+  default output range. In an area that is swamp throughout, swamp is neutral. The log names these values.
 - **Output → chain it**: feed the result into any algorithm with a **barrier /
   multiplier** raster (*Least-cost path*, *Corridor*, *FETE*, *Validate against
   reference routes*, *Calibrate cost model*, …), or into the *Friction cost
@@ -545,6 +557,9 @@ run from the Toolbox, the graphical modeller, the Python console, or
     road or if both directions of a leg are included.
   - **Penalty rasters** (optional) whose weights `w1`, `w2`, … are
     calibrated; they are combined as additive penalties, `1 + Σ wᵢ·(rᵢ − 1)`.
+    If they use another value than 1 for "no extra cost", e.g. 0, enter it in
+    the field below them (see *Composite friction*). A wrong value is easy to miss:
+    the paths can fit perfectly while the weights are wrong.
   - **Parameter grid**: one `key = value, value, …` per line (or separated by
     `;`). Keys: `critical_slope`, `critical_up`, `critical_down` (rise/run
     fractions: 0.08 = 8 %), `mass`, `load`, `terrain`, `velocity`; `w1`, `w2`,
