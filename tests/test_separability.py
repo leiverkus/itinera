@@ -134,6 +134,7 @@ def test_calibrate_reports_separability(objective):
     assert by[0.25]["n_units"] == 6
     found = open_hypotheses(res, "train", "herzog_vehicle")
     assert found["testable"] and found["groups"] == ["critical slope"]
+    assert found["n_no_path"] == 0
     low, high = found["ranges"]["critical_slope"]
     assert low <= 0.06 < high
     assert open_hypotheses(res, "valid", "herzog_vehicle") is None
@@ -177,7 +178,23 @@ def test_validation_is_compared_although_the_winner_misses_it(with_variants):
     assert res[1]["valid"]["missing"] == 0
     found = open_hypotheses(res, "valid")
     assert found["best"] == "cost_fn=tobler" and found["testable"]
-    assert found["n_open"] == 1
+    # decided by the missing paths, not by an interval
+    assert found["n_open"] == 1 and found["n_no_path"] == 1
+
+
+def test_missing_paths_are_counted_beside_open_candidates():
+    """One rival stays open, the other is out by missing paths alone."""
+    fit = _noise(20)
+    results = [
+        {"params": {"cost_fn": k}, "label": k, "variants": None,
+         "train": {"n": n}, "separability": {"train": test}}
+        for k, n, test in zip(
+            ("tobler", "naismith", "slope_table"), (20, 20, 0),
+            separability(_one_dem(fit, fit[::-1], np.full(20, np.nan)), 0,
+                         incomplete=[False, False, True]))]
+    found = open_hypotheses(results)
+    assert found["n_open"] == 2 and found["n_no_path"] == 1
+    assert found["groups"] == ["time"]
 
 
 def test_no_path_for_any_candidate_leaves_nothing_to_compare():
