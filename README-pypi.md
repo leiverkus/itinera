@@ -67,7 +67,8 @@ seconds, others energy or a relative cost. Turn node indices back into
   Litvine 2024 reproduction) merging several penalty rasters into one friction
   multiplier (NoData masks). `method="sum"` / `"product"` (per-layer invert)
   normalise each layer by min-max, which makes them extent-dependent;
-  `method="additive"` adds up raw penalties, `1 + Σ wᵢ·(rᵢ − 1)`, and so keeps
+  `method="additive"` adds up raw penalties, `1 + Σ wᵢ·rᵢ` (0 = no extra cost; set
+  `neutral=1` for rasters that start at 1, always the case up to 0.18.0), and so keeps
   calibrated values (Manière et al. 2021).
 - **Stochastic**: `stochastic_lcp` (DEM-error + edge-drop + cost-model
   randomisation via `cost_fns` / `cost_weights` / `param_jitter`, with an
