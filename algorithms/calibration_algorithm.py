@@ -169,7 +169,8 @@ class CalibrationAlgorithm(QgsProcessingAlgorithm):
                     parameters, self.PENALTY_LAYERS, context) or [])]
 
         penalty = read_penalty(grid)
-        neutral = read_neutral(self, parameters, context, len(penalty))
+        neutral = read_neutral(self, parameters, context, len(penalty),
+                               feedback)
         report_neutral(penalty, neutral, feedback)
 
         spec = parse_grid_spec(
@@ -287,7 +288,7 @@ class CalibrationAlgorithm(QgsProcessingAlgorithm):
             if not found["testable"]:
                 feedback.pushWarning(
                     "The %s legs are too few to tell the candidates apart: "
-                    "%d independent %s, at least %d are needed."
+                    "%d independent %s with a path, at least %d are needed."
                     % (label, found["n_units"], unit, MIN_UNITS))
                 continue
             best = found["best"] or "(base model)"

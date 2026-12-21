@@ -522,7 +522,8 @@ def open_hypotheses(results, name="train", cost_fn_key=None):
 
     ``name`` is ``"train"`` or ``"valid"``; ``cost_fn_key`` the cost function
     of candidates without a ``cost_fn`` of their own. Returns ``None`` if there
-    is nothing to compare (one candidate, or no legs), else a dict:
+    is nothing to compare (one candidate, no legs, or no candidate with a path
+    on any of them), else a dict:
 
     * ``testable``: False if the legs are too few for the test,
     * ``n_units``: independent units among the legs,
@@ -533,7 +534,11 @@ def open_hypotheses(results, name="train", cost_fn_key=None):
     * ``ranges``: ``{parameter: (lowest, highest)}`` among them, for the
       numeric parameters that were varied.
     """
-    if len(results) < 2 or not results[0][name]["n"]:
+    # Any candidate counts, not only the training winner: it can miss every
+    # validation leg that others reach. With DEM variants, they are compared.
+    if len(results) < 2 or not any(
+            (r[name] if r["variants"] is None else r["variants"][name])["n"]
+            for r in results):
         return None
     tests = [r["separability"][name] for r in results]
     best = next(i for i, t in enumerate(tests) if t["best"])

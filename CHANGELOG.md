@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Older models with additive penalties no longer change their results without
+  notice.** Models, batch files and scripts from before 0.19.0 do not contain the value
+  meaning no extra cost, and QGIS fills in the new default 0 where 1 was used before.
+  *Composite friction* and *Calibrate cost model* now warn whenever the value is not
+  given. The default stays 0.
+- **Calibration log**: the comparison of the candidates on the validation legs was left
+  out when the training winner had no path on any of them, although others had. The
+  results table was right.
+
+### Documentation
+
+- **RSP and circuit current**: net passages tend to the circuit current for small θ only
+  for a single origin–destination pair and in the cells between the two. With several
+  destinations RSP adds up one walk per destination, while the circuit splits one
+  current between them. Help, manual and references said this without the limits.
+
 ## [0.19.0] - 2026-12-21
 
 ### Changed

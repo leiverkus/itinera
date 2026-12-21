@@ -105,7 +105,7 @@ class MultiCriteriaFrictionAlgorithm(QgsProcessingAlgorithm):
 
         neutral = None
         if method == "additive":
-            neutral = read_neutral(self, parameters, context, n)
+            neutral = read_neutral(self, parameters, context, n, feedback)
             report_neutral(arrays, neutral, feedback)
             feedback.pushInfo(
                 "Combining raw values as 1 + sum w*(r - zero), zero = %s (no "

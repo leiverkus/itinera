@@ -14,9 +14,17 @@ it keeps Itinera's anisotropy throughout. Pure numpy/scipy.
 walk that goes back and forth scores high where it dithers. With ``net=True``
 opposite steps between the same two cells cancel (van Etten 2017, p. 11). Only the
 net passages are comparable with the circuit current density of
-``core.circuit``, and only where costs do not depend on direction do they tend to
-it for ``theta -> 0``. On anisotropic costs neither does: the circuit is an
-undirected network, the walk is directed and lingers in valleys.
+``core.circuit``, and they tend to it for ``theta -> 0`` only
+
+* for one origin and one destination. With several destinations RSP adds up one
+  walk per destination, each passing the others by, while the circuit grounds all
+  of them at once and splits one current between them;
+* in the cells between the two, up to a constant factor (each surface is scaled by
+  its own maximum). The end cells differ: every walk passes them once, but
+  McRae's node current counts half of it there;
+* where costs do not depend on direction. On anisotropic costs neither version
+  does: the circuit is an undirected network, the walk is directed and lingers in
+  valleys.
 
 Method (Saerens et al.; Kivimaki et al.; Panzacchi et al. 2015; van Etten 2017):
 
@@ -346,8 +354,9 @@ def rsp_passages(matrix, origin, destinations, theta, normalize=True,
     return_distance : also return the free-energy distance per destination.
     progress : optional callable(fraction_0_to_1).
     net : count net passages: steps back and forth between two cells cancel.
-        Use this to compare with :func:`core.circuit.current_density`. The
-        distance is the same either way.
+        Use this to compare with :func:`core.circuit.current_density`, for a
+        single destination and apart from the two end cells (see the module
+        docstring). The distance is the same either way.
 
     Returns
     -------

@@ -424,3 +424,19 @@ def test_net_passages_with_dead_ends_and_several_destinations():
     assert np.allclose(net, [1.0, 0.5, 0.5, 0.5])
     net, _ = rsp_passages(m, 0, [0], 0.1, net=True)
     assert net.tolist() == [1.0, 0.0, 0.0, 0.0]
+
+
+def test_several_destinations_do_not_tend_to_the_circuit_current():
+    """The documented limit is for one destination: RSP adds up one walk per
+    destination, the circuit splits one current between them."""
+    from core.circuit import current_density
+    chain = csr_matrix(np.eye(5, k=1) + np.eye(5, k=-1))
+    net, _ = rsp_passages(chain, 0, [3, 4], 1e-6, net=True)
+    assert np.allclose(net, [1.0, 1.0, 1.0, 1.0, 0.5], atol=1e-4)
+    current, _ = current_density(chain, 0, [3, 4])
+    assert np.allclose(current, [0.5, 1.0, 1.0, 0.5, 0.0])
+    # one destination: equal between the ends, half the current at the ends
+    net, _ = rsp_passages(chain, 0, [4], 1e-6, net=True)
+    current, _ = current_density(chain, 0, 4)
+    assert np.allclose(net, 1.0, atol=1e-4)
+    assert np.allclose(current, [0.5, 1.0, 1.0, 1.0, 0.5])
