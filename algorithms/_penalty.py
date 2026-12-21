@@ -17,8 +17,20 @@ def add_neutral_param(alg, label):
         NEUTRAL, label, defaultValue="0", optional=True))
 
 
-def read_neutral(alg, parameters, context, n):
-    """The neutral value of each of the ``n`` layers (blank = 0)."""
+def read_neutral(alg, parameters, context, n, feedback):
+    """The neutral value of each of the ``n`` layers (blank = 0).
+
+    Models, batch files and scripts from before 0.19.0 do not pass the
+    parameter. QGIS then fills in the default without a word, although these
+    runs used 1, so say it here.
+    """
+    if n and NEUTRAL not in parameters:
+        feedback.pushWarning(
+            "The value meaning no extra cost was not given, so 0 is used. Up "
+            "to version 0.18.0 it was always 1: an older model, batch file or "
+            "script can now give OTHER PATHS. Set the value to 1 to repeat "
+            "its results, or to 0 if 0 stands for 'no extra cost' in your "
+            "penalty rasters.")
     text = alg.parameterAsString(parameters, NEUTRAL, context) or ""
     tokens = [t for t in text.replace(";", ",").split(",") if t.strip()]
     if not tokens or not n:

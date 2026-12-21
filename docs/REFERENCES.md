@@ -199,7 +199,8 @@ these are in [`references.bib`](references.bib).
   doi:10.18637/jss.v076.i13. Itinera computes it numpy/scipy-only over the
   existing asymmetric conductance matrix, so it keeps anisotropy throughout. Total
   or net passages (van Etten 2017, p. 11) can be chosen; only the net passages
-  tend to the circuit current for θ→0, and only on direction-independent costs.
+  tend to the circuit current for θ→0, and only on direction-independent costs, for a
+  single origin–destination pair and in the cells between the two.
 
 ## Connectivity / circuit theory
 

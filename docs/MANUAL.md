@@ -252,7 +252,9 @@ run from the Toolbox, the graphical modeller, the Python console, or
   scree 3, three times as much. The log warns about layers that have no cell with the
   value given, and about values below it. Values below it are allowed if you mean ground
   that is easier than normal. *Up to version 0.18.0 the value was always 1: enter 1 to
-  repeat older runs.*
+  repeat older runs. Models, batch files and scripts made before 0.19.0 do not contain
+  the value; the log warns when they run. Opening such a step in the model designer
+  fills in 0, so change it there to 1.*
   *Weighted sum* and *product* have no such field: they take the **lowest value in
   the raster** (the highest, if inverted) as the cheapest ground, which is neutral with the
   default output range. In an area that is swamp throughout, swamp is neutral. The log names these values.
@@ -426,9 +428,13 @@ run from the Toolbox, the graphical modeller, the Python console, or
 - **Total or net passages**: by default every passage counts, so cells where the
   walk goes back and forth score high, above all at small θ. With *net passages*
   opposite steps between two cells cancel. Use them to compare RSP with the
-  *circuit current density*: for small θ they tend to it where costs do not depend
-  on direction. With slope-based (anisotropic) costs they do not, because the
-  circuit is symmetrised. The distance is the same either way.
+  *circuit current density*, and compare **one origin with one destination**, leaving
+  out the two end cells: there, for small θ, net passages tend to the current (up to a
+  constant factor) where costs do not depend on direction. With slope-based
+  (anisotropic) costs they do not, because the circuit is symmetrised. With several
+  destinations the two tools answer different questions: RSP adds up one walk per
+  destination, the circuit splits one current between all of them. The distance is
+  the same either way.
 - **θ guidance**: with *Normalise costs* on (default), costs are divided by
   their mean, so **θ ≈ 1** is a sensible start for any cost function — sweep up
   for path-like, down (e.g. 0.05) for diffuse results. With

@@ -156,6 +156,44 @@ def test_validation_set_has_its_own_best():
     assert res[1]["separability"]["valid"]["best"]
 
 
+@pytest.mark.parametrize("with_variants", [False, True])
+def test_validation_is_compared_although_the_winner_misses_it(with_variants):
+    """The training winner has no path on any validation leg, Tobler on all."""
+    dem = np.full((30, 40), 100.0)
+    dem[15:] += 60.0 * np.arange(15)[:, None]          # 600 %: no way up
+    legs = [{"start": r * 40, "end": r * 40 + 39, "set": "train",
+             "ref": np.array([[5.0, -5.0 - 10 * r], [395.0, -5.0 - 10 * r]])}
+            for r in range(1, 7)]
+    legs += [{"start": 40 * 10 + c, "end": 40 * 25 + c, "set": "valid",
+              "ref": np.array([[5.0 + 10 * c, -105.0], [5.0 + 10 * c, -255.0]])}
+             for c in range(1, 7)]
+    grid = [{"cost_fn": "slope_table"}, {"cost_fn": "tobler"}]
+    res = calibrate(dem, (0.0, 10.0, 0.0, 0.0, 0.0, -10.0), "tobler", legs,
+                    grid, base_params={"table": "0,1\n30,3",
+                                       "table_unit": "degrees"},
+                    variants=[{"dem": dem}] * 2 if with_variants else None)
+    assert res[0]["params"]["cost_fn"] == "slope_table"
+    assert (res[0]["valid"]["n"], res[0]["valid"]["missing"]) == (0, 6)
+    assert res[1]["valid"]["missing"] == 0
+    found = open_hypotheses(res, "valid")
+    assert found["best"] == "cost_fn=tobler" and found["testable"]
+    assert found["n_open"] == 1
+
+
+def test_no_path_for_any_candidate_leaves_nothing_to_compare():
+    dem = np.full((8, 8), 100.0)
+    dem[4] = np.nan
+    row = {"start": 0, "end": 7, "set": "train",
+           "ref": np.array([[5.0, -5.0], [75.0, -5.0]])}
+    across = {"start": 0, "end": 56, "set": "valid",
+              "ref": np.array([[5.0, -5.0], [5.0, -75.0]])}
+    res = calibrate(dem, (0.0, 10.0, 0.0, 0.0, 0.0, -10.0), "tobler",
+                    [row, across], [{"cost_fn": "tobler"},
+                                    {"cost_fn": "herzog"}])
+    assert res[0]["valid"]["missing"] == 1
+    assert open_hypotheses(res, "valid") is None
+
+
 def test_calibrate_passes_units_and_variants():
     dem = _hills()
     legs = _legs_from(build_conductance(dem, 10.0, cf.tobler)[0])
