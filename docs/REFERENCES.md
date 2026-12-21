@@ -75,11 +75,11 @@ these are in [`references.bib`](references.bib).
   **extent-dependent** (the same input value maps to a different cost under a
   different clip; pre-normalise to fixed ranges for extent-stable results).
   The third method, **additive penalties** (`method="additive"`,
-  `1 + Σ wᵢ·(rᵢ − 1)` on the raw values), follows Manière, Crépy & Redon
+  `1 + Σ wᵢ·rᵢ` on the raw values), follows Manière, Crépy & Redon
   (2021), below, whose camel model adds a navigation and a terrain multiplier
-  (navigation + terrain − 1). It does not normalise, so calibrated values keep
+  (navigation + terrain − 1; in Itinera with `neutral=1`). It does not normalise, so calibrated values keep
   their meaning and the result does not depend on the extent. The value meaning
-  "no extra cost" (`neutral`, default 1) can be set, because a constant added to
+  "no extra cost" (`neutral`, default 0) can be set, because a constant added to
   the cost changes the optimal route, so that costs must be on a ratio scale:
   Goodchild, M. F. (2020). Beyond Tobler's Hiking Function. *Geographical
   Analysis* 52(4): 558–569, p. 560. doi:10.1111/gean.12253.

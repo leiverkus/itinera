@@ -14,15 +14,15 @@ NEUTRAL = "NEUTRAL"
 
 def add_neutral_param(alg, label):
     alg.addParameter(QgsProcessingParameterString(
-        NEUTRAL, label, defaultValue="1", optional=True))
+        NEUTRAL, label, defaultValue="0", optional=True))
 
 
 def read_neutral(alg, parameters, context, n):
-    """The neutral value of each of the ``n`` layers (blank = 1)."""
+    """The neutral value of each of the ``n`` layers (blank = 0)."""
     text = alg.parameterAsString(parameters, NEUTRAL, context) or ""
     tokens = [t for t in text.replace(";", ",").split(",") if t.strip()]
     if not tokens or not n:
-        return [1.0] * n
+        return [0.0] * n
     try:
         return neutral_values([float(t) for t in tokens], n)
     except ValueError:
@@ -33,7 +33,7 @@ def read_neutral(alg, parameters, context, n):
 
 
 def report_neutral(layers, neutral, feedback):
-    """Warn about values below the neutral one, note layers without it."""
+    """Warn about values below the neutral one and about layers without it."""
     for i, (layer, zero) in enumerate(zip(layers, neutral), start=1):
         d = describe_layer(layer, zero)
         if d is None:
@@ -50,11 +50,13 @@ def report_neutral(layers, neutral, feedback):
                          "the value meaning no extra cost to 0.")
             feedback.pushWarning(text)
         elif not d["has_neutral"]:
-            feedback.pushInfo(
-                "Penalty raster %d has no cell with the value %g (no extra "
-                "cost); its lowest is %g. It raises the cost everywhere. If "
-                "%g is normal ground, set that value instead."
-                % (i, zero, d["min"], d["min"]))
+            feedback.pushWarning(
+                "Penalty raster %d has no cell with the value %g, the value "
+                "meaning no extra cost (lowest %g). It raises the cost "
+                "everywhere, which weakens its contrasts and changes routes. "
+                "If normal ground has another value in this raster, e.g. 1, "
+                "set the value meaning no extra cost to it."
+                % (i, zero, d["min"]))
 
 
 def report_range(layers, invert, feedback):

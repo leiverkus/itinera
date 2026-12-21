@@ -207,7 +207,7 @@ def calibrate(dem, gt, cost_fn_key, legs, grid, base_params=None,
     penalty_layers : optional list of rasters combined additively with the
         candidate's weights ``w1``, ``w2``, … (default 1).
     neutral : value of the penalty layers that means "no extra cost", one
-        number or one per layer (default 1). A wrong one is absorbed by the
+        number or one per layer (default 0). A wrong one is absorbed by the
         weights: the fit can be perfect and the weight still wrong.
     objective : ``"nda"`` (median normalized deviation area in metres, lower
         is better), ``"pdi"`` (median PDI in metres, lower) or ``"overlap"``

@@ -225,31 +225,34 @@ run from the Toolbox, the graphical modeller, the Python console, or
   per-layer **invert** flags (`0/1`; high input → low cost); **method**
   (weighted sum, product/geometric, or additive penalties); output friction
   **range** (default 1–10; not used by additive penalties); **value meaning no
-  extra cost** (default 1; additive penalties only).
+  extra cost** (default 0; additive penalties only).
 - **How it combines**: each layer is min-max normalised to 0–1, optionally
   inverted and weighted, then a weighted **arithmetic** mean (sum) or **geometric**
   mean (product) maps to the friction range. **1 = neutral, > 1 discourages,
   < 1 prefers**. **NoData in any layer → impassable** (hard-constraint masks).
-- **Additive penalties on raw values** keeps your values as they are: each
-  layer is a multiplier with **1 = neutral** (e.g. terrain 1 = sandy-gravel,
-  3 = rough; navigation 1 = easy wadi, 2 = outside wadis), and each adds its
-  weighted excess over 1: `friction = 1 + Σ wᵢ·(rᵢ − 1)`. With two unit-weight
-  layers this is `navigation + terrain − 1`, the combination Manière, Crépy &
-  Redon (2021) calibrated for camel caravans. Calibrated values keep their
+- **Additive penalties on raw values** keeps your values as they are: **0 means
+  no extra cost**, and each layer adds its weighted value:
+  `friction = 1 + Σ wᵢ·rᵢ`. Calibrated values keep their
   meaning and the result does **not** depend on the extent; invert flags and
-  the output range do not apply. A layer value below 1 lowers the cost
+  the output range do not apply. A value below 0 lowers the cost
   (preferred); cells that come out ≤ 0 become impassable (the log counts
-  them). To reproduce the Manière model, combine the two rasters this way and
-  use the result as the multiplier raster together with the *Slope-cost table*
-  cost function and `docs/examples/slope_table_maniere2021_camel.csv`.
+  them).
+- **Manière, Crépy & Redon (2021)** calibrated rasters that start at 1 for camel
+  caravans (terrain 1 = sandy-gravel, 3 = rough; navigation 1 = easy wadi, 2 =
+  outside wadis), combined as `navigation + terrain − 1`. To reproduce their model,
+  combine the two rasters as additive penalties with **1** as the value meaning no
+  extra cost and weights of 1, and use the result as the multiplier raster together
+  with the *Slope-cost table* cost function and `docs/examples/slope_table_maniere2021_camel.csv`.
 - **Which value means "no extra cost"?** Costs need a true zero: adding the same
   amount everywhere changes the best route (Goodchild 2020). Additive penalties take
-  1 as that value unless you enter another one. Example: normal ground is 0 and scree
-  is 2 in your raster, with a weight of 0.5. Read with the default, normal ground
-  costs 0.5 and scree 1.5, three times as much. With **0** as the value meaning no
-  extra cost the rule is `1 + Σ wᵢ·rᵢ`: normal ground 1, scree 2, twice as much. The log
-  warns about values below the one given and notes layers that have no such cell.
-  Values below it are allowed if you mean ground that is easier than normal.
+  0 as that value unless you enter another one; the rule is then
+  `1 + Σ wᵢ·(rᵢ − value)`. Example: normal ground is 1 and scree is 3 in your raster,
+  with a weight of 1. Read with the default, normal ground costs 2 and scree 4, twice
+  as much. With **1** as the value meaning no extra cost, normal ground costs 1 and
+  scree 3, three times as much. The log warns about layers that have no cell with the
+  value given, and about values below it. Values below it are allowed if you mean ground
+  that is easier than normal. *Up to version 0.18.0 the value was always 1: enter 1 to
+  repeat older runs.*
   *Weighted sum* and *product* have no such field: they take the **lowest value in
   the raster** (the highest, if inverted) as the cheapest ground, which is neutral with the
   default output range. In an area that is swamp throughout, swamp is neutral. The log names these values.
@@ -556,8 +559,8 @@ run from the Toolbox, the graphical modeller, the Python console, or
     legs tell the candidates apart?* below). Set it if several legs belong to one
     road or if both directions of a leg are included.
   - **Penalty rasters** (optional) whose weights `w1`, `w2`, … are
-    calibrated; they are combined as additive penalties, `1 + Σ wᵢ·(rᵢ − 1)`.
-    If they use another value than 1 for "no extra cost", e.g. 0, enter it in
+    calibrated; they are combined as additive penalties, `1 + Σ wᵢ·rᵢ`.
+    If they use another value than 0 for "no extra cost", e.g. 1, enter it in
     the field below them (see *Composite friction*). A wrong value is easy to miss:
     the paths can fit perfectly while the weights are wrong.
   - **Parameter grid**: one `key = value, value, …` per line (or separated by
