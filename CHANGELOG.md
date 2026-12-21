@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.1] - 2026-12-21
+
 ### Fixed
 
 - **Older models with additive penalties no longer change their results without
@@ -934,7 +936,8 @@ external pip dependencies.
 - Packaged pytest suite for the GUI-free `core/` layer plus a CI workflow.
 - MIT licence.
 
-[Unreleased]: https://github.com/leiverkus/itinera/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/leiverkus/itinera/compare/v0.19.1...HEAD
+[0.19.1]: https://github.com/leiverkus/itinera/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/leiverkus/itinera/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/leiverkus/itinera/compare/v0.17.2...v0.18.0
 [0.17.2]: https://github.com/leiverkus/itinera/compare/v0.17.1...v0.17.2
