@@ -77,9 +77,8 @@ anisotropy. Paths are solved with `scipy.sparse.csgraph.dijkstra`.
   min-max normalised, optionally inverted, weighted, and combined by a weighted
   sum or product; NoData → impassable. Note min-max normalisation makes the
   result **extent-dependent**. A third method, **additive penalties**
-  (`1 + Σ wᵢ·(rᵢ − 1)`), takes each layer as a multiplier (1 = neutral, or the
-  value you give, e.g. 0) without
-  normalising, so calibrated values keep their meaning and the result does not
+  (`1 + Σ wᵢ·rᵢ`), adds the raw values (0 = no extra cost, or another value you
+  give, e.g. 1) without normalising, so calibrated values keep their meaning and the result does not
   depend on the extent (Manière et al. 2021). Feed the result into the slope
   tools as the barrier/multiplier raster.
 - **Accessibility / cost catchment** (Verhagen 2019): cost-distance from source

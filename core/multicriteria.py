@@ -23,12 +23,12 @@ unless inverted), then combined into a friction multiplier in ``out_range``:
 * ``product`` — weighted geometric mean of the per-layer multipliers (the
   multiplicative, Herzog slope x hydrology analogue);
 * ``additive`` — **additive penalties on the raw values**, no normalisation:
-  ``friction = 1 + sum_i w_i * (layer_i - neutral_i)``. By default each layer
-  is read as a multiplier with 1 = neutral (e.g. terrain 1 = sandy-gravel, 3 =
-  rough), and each adds its excess over 1. For layers that use another value
-  for "no extra cost", usually 0, set ``neutral``: costs need a true zero, since
-  a constant added everywhere changes the optimal route (Goodchild 2020, p. 560).
-  With two unit-weight layers this is
+  ``friction = 1 + sum_i w_i * (layer_i - neutral_i)``. By default 0 means "no
+  extra cost", so this is ``1 + sum_i w_i * layer_i``. For layers that use
+  another value for it, e.g. multipliers with 1 = sandy-gravel and 3 = rough,
+  set ``neutral``: costs need a true zero, since a constant added everywhere
+  changes the optimal route (Goodchild 2020, p. 560). (Up to v0.18.0 the value
+  was fixed at 1.) With two unit-weight layers and ``neutral=1`` this is
   ``navigation + terrain - 1``, the combination Manière, Crépy & Redon (2021,
   JCAA 4(1), p. 33) calibrated for camel caravans. Because the values are not
   rescaled, calibrated weights keep their meaning and the result does **not**
@@ -85,7 +85,7 @@ def composite_friction(layers, weights=None, method="sum", invert=None,
     out_range : (lo, hi) friction range the composite is mapped onto. Ignored
         by "additive".
     neutral : value that means "no extra cost", one number or one per layer
-        (default 1). Only for "additive"; the other methods take each layer's
+        (default 0). Only for "additive"; the other methods take each layer's
         lowest value (highest, if inverted) as neutral.
 
     Returns
@@ -121,7 +121,7 @@ def composite_friction(layers, weights=None, method="sum", invert=None,
         if any(invert):
             raise ValueError(
                 "invert does not apply to the additive method: give each layer "
-                "as a multiplier (1 = neutral, > 1 = costlier, < 1 = preferred)")
+                "as a penalty, with higher values for costlier ground")
         return _additive(arrays, weights, shape, neutral_values(neutral, k))
     if neutral is not None:
         raise ValueError("neutral applies to the additive method only")
@@ -161,8 +161,8 @@ def composite_friction(layers, weights=None, method="sum", invert=None,
 
 
 def neutral_values(neutral, n):
-    """``neutral`` as a list of ``n`` numbers (``None`` = 1, one number = all)."""
-    values = np.atleast_1d(np.asarray(1.0 if neutral is None else neutral,
+    """``neutral`` as a list of ``n`` numbers (``None`` = 0, one number = all)."""
+    values = np.atleast_1d(np.asarray(0.0 if neutral is None else neutral,
                                       dtype=float))
     if values.ndim != 1 or len(values) not in (1, n):
         raise ValueError("neutral must be one value or one per layer "
@@ -173,7 +173,7 @@ def neutral_values(neutral, n):
                                else np.repeat(values, n))]
 
 
-def describe_layer(layer, neutral=1.0):
+def describe_layer(layer, neutral=0.0):
     """How a penalty layer lies around its neutral value.
 
     Returns ``{"min", "max", "below", "has_neutral"}``: the range of the finite

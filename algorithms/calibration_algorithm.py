@@ -452,7 +452,7 @@ class CalibrationAlgorithm(QgsProcessingAlgorithm):
                 "critical_down (rise/run fractions, 0.08 = 8 %), mass, load, "
                 "terrain, velocity; w1, w2, … for the weights of the penalty "
                 "rasters (combined additively, 1 + sum w*(r - zero), where "
-                "zero is the value meaning no extra cost, 1 unless you change "
+                "zero is the value meaning no extra cost, 0 unless you change "
                 "it; a wrong one gives wrong weights, even if the paths fit "
                 "perfectly); cost_fn "
                 "with registry keys (e.g. herzog_vehicle, wheeled, tobler). "

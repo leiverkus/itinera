@@ -92,8 +92,8 @@ def test_recovers_critical_slope():
 
 def test_recovers_penalty_weight_and_cost_function():
     dem = _hills(7)
-    rough = np.ones_like(dem)
-    rough[8:22, 8:22] = 3.0
+    rough = np.zeros_like(dem)
+    rough[8:22, 8:22] = 2.0
     true_mult = composite_friction([rough], weights=[2.0], method="additive")
     true = build_conductance(dem, 10.0, cf.tobler, multiplier=true_mult)[0]
     legs = _legs_from(true)
@@ -166,8 +166,8 @@ def test_mean_breaks_median_ties():
     """Several weights reproduce most legs (median 0); the mean must pick
     the one that reproduces all of them."""
     dem = _hills(7)
-    rough = np.ones_like(dem)
-    rough[8:22, 8:22] = 3.0
+    rough = np.zeros_like(dem)
+    rough[8:22, 8:22] = 2.0
     true = build_conductance(
         dem, 10.0, cf.herzog_vehicle,
         multiplier=composite_friction([rough], weights=[2.0],
@@ -220,17 +220,17 @@ def test_passable_by_data_reads_every_raster():
 
 
 def test_neutral_value_of_penalty_layers():
-    """A layer that uses 0 for "no extra cost" needs neutral=0: without it
-    the calibration fits perfectly with a wrong weight."""
+    """0 means "no extra cost" by default. With a wrong zero the calibration
+    fits perfectly with a wrong weight."""
     dem = _hills(7)
     rough = np.zeros_like(dem)
     rough[8:22, 8:22] = 2.0
     true = build_conductance(dem, 10.0, cf.tobler, multiplier=1 + 0.5 * rough)[0]
     legs = _legs_from(true)
     grid = expand_grid({"w1": [1 / 3, 0.5, 1.0]})
-    right = calibrate(dem, GT, "tobler", legs, grid, penalty_layers=[rough],
-                      neutral=0)
-    wrong = calibrate(dem, GT, "tobler", legs, grid, penalty_layers=[rough])
+    right = calibrate(dem, GT, "tobler", legs, grid, penalty_layers=[rough])
+    wrong = calibrate(dem, GT, "tobler", legs, grid, penalty_layers=[rough],
+                      neutral=1)
     assert right[0]["params"] == {"w1": 0.5}
     assert wrong[0]["params"] == {"w1": 1 / 3}
     for res in (right, wrong):

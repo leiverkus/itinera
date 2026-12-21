@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Additive penalties now read 0 as "no extra cost", no longer 1.** This changes
+  results: the rule is `1 + Σ wᵢ·rᵢ` instead of `1 + Σ wᵢ·(rᵢ − 1)`, in *Composite
+  friction* (additive method), *Calibrate cost model* and the library
+  (`composite_friction(..., method="additive")`, `calibrate(..., penalty_layers=...)`).
+  **To repeat runs from 0.16.0 to 0.18.0, or for rasters that start at 1, set the new
+  value meaning no extra cost (`neutral`) to 1.** Saved models that use additive
+  penalties need this too. The log warns if a raster has no cell with the value set.
+  Weighted sum, product and multiplier rasters are unchanged.
+
 ### Added
 
 - **Calibration warns when the legs cannot tell the candidates apart.** The legs
@@ -20,10 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   calibration, and `max_deviation` in the library. Reported only, not used for
   ranking.
 - **Value meaning no extra cost** for additive penalties, in *Composite friction* and
-  *Calibrate cost model* (`neutral` in `composite_friction` and `calibrate`). Until now 1
-  was assumed; rasters that use 0 gave wrong routes and wrong calibrated weights
-  without notice, or impassable ground. The default stays 1, so results do not
-  change. The log warns about values below it, and for weighted sum and
+  *Calibrate cost model* (`neutral` in `composite_friction` and `calibrate`), one for
+  all rasters or one per raster. Until now 1 was assumed; rasters that use 0 gave wrong
+  routes and wrong calibrated weights without notice, or impassable ground. The log
+  also warns about values below it, and for weighted sum and
   product it names the values taken as cheapest and costliest.
 
 ## [0.18.0] - 2026-12-19

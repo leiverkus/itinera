@@ -84,7 +84,7 @@ def test_validation_errors():
 def test_additive_reproduces_navigation_plus_terrain_minus_one():
     nav = np.array([[1.0, 2.0], [1.0, 2.0]])        # 1 easy wadi, 2 outside
     terrain = np.array([[1.0, 1.0], [3.0, 3.0]])    # 1 sandy-gravel, 3 rough
-    out = composite_friction([nav, terrain], method="additive")
+    out = composite_friction([nav, terrain], method="additive", neutral=1)
     assert np.allclose(out, nav + terrain - 1.0)
     assert np.allclose(out, [[1.0, 2.0], [3.0, 4.0]])
 
@@ -93,10 +93,11 @@ def test_additive_weights_and_neutral_layer():
     nav = np.array([[1.0, 2.0]])
     terrain = np.array([[3.0, 1.0]])
     out = composite_friction([nav, terrain], weights=[2.0, 0.5],
-                             method="additive")
+                             method="additive", neutral=1)
     assert np.allclose(out, [[1.0 + 0.5 * 2.0, 1.0 + 2.0 * 1.0]])
-    ones = np.ones((2, 2))
-    assert np.allclose(composite_friction([ones, ones], method="additive"), 1.0)
+    zeros = np.zeros((2, 2))
+    assert np.allclose(
+        composite_friction([zeros, zeros], method="additive"), 1.0)
 
 
 def test_additive_is_extent_independent():
@@ -114,7 +115,7 @@ def test_additive_is_extent_independent():
 def test_additive_nodata_and_preference_and_invert_rejected():
     a = np.array([[np.nan, 0.5]])
     b = np.array([[2.0, 1.0]])
-    out = composite_friction([a, b], method="additive")
+    out = composite_friction([a, b], method="additive", neutral=1)
     assert np.isnan(out[0, 0]) and out[0, 1] == pytest.approx(0.5)
     with pytest.raises(ValueError, match="invert"):
         composite_friction([a, b], method="additive", invert=[True, False])
@@ -127,7 +128,7 @@ def test_additive_feeds_conductance_as_multiplier(slope_dem, cellsize):
     nav = np.ones_like(slope_dem)
     terrain = np.ones_like(slope_dem)
     terrain[:, 4:] = 3.0
-    mult = composite_friction([nav, terrain], method="additive")
+    mult = composite_friction([nav, terrain], method="additive", neutral=1)
     base, _, cols = build_conductance(slope_dem, cellsize, tobler)
     m, _, _ = build_conductance(slope_dem, cellsize, tobler, multiplier=mult)
     # an edge inside the rough block costs 3x the plain edge
@@ -141,19 +142,20 @@ def test_additive_feeds_conductance_as_multiplier(slope_dem, cellsize):
 
 # --- the value that means "no extra cost" ----------------------------------
 
-def test_neutral_default_is_one():
-    layer = np.array([[1.0, 3.0], [0.5, 2.0]])
+def test_neutral_default_is_zero():
+    layer = np.array([[0.0, 2.0], [-0.5, 1.0]])
     plain = composite_friction([layer], weights=[0.5], method="additive")
     assert np.array_equal(plain, composite_friction(
-        [layer], weights=[0.5], method="additive", neutral=1.0))
+        [layer], weights=[0.5], method="additive", neutral=0.0))
+    assert np.allclose(plain, 1 + 0.5 * layer)
 
 
 def test_zero_coded_layer_equals_one_coded_layer():
     ones = np.array([[1.0, 3.0], [1.0, np.nan]])
     for w in (0.5, 1.0, 2.0):
-        a = composite_friction([ones], weights=[w], method="additive")
-        b = composite_friction([ones - 1], weights=[w], method="additive",
-                               neutral=0)
+        a = composite_friction([ones], weights=[w], method="additive",
+                               neutral=1)
+        b = composite_friction([ones - 1], weights=[w], method="additive")
         assert np.allclose(a, b, equal_nan=True)
         assert a[0, 0] == 1.0          # normal ground keeps its cost
 
@@ -174,11 +176,11 @@ def test_neutral_is_checked():
 
 
 def test_describe_layer():
-    d = describe_layer([[0.0, 0.0], [2.0, np.nan]])
+    d = describe_layer([[0.0, 0.0], [2.0, np.nan]], neutral=1)
     assert d["min"] == 0 and d["max"] == 2 and d["has_neutral"]
     assert d["below"] == pytest.approx(2 / 3)
-    assert describe_layer([[0.0, 2.0]], neutral=0)["below"] == 0
-    assert not describe_layer([[2.0, 3.0]])["has_neutral"]
+    assert describe_layer([[0.0, 2.0]])["below"] == 0
+    assert not describe_layer([[1.0, 3.0]])["has_neutral"]
     assert describe_layer([[np.nan]]) is None
     stored = np.array([[0.1, 0.3]], dtype=np.float32)
     d = describe_layer(stored, neutral=0.1)
