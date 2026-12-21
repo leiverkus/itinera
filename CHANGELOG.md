@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Calibration log** named a 90 % interval even where the best candidate was separated
+  from the others only because these leave legs without a path, for which no interval is
+  computed. It now says which of the two decided, also with fewer than six legs or
+  where other candidates remain possible.
+  `open_hypotheses` returns their number as `n_no_path`.
+
 ## [0.19.1] - 2026-12-21
 
 ### Fixed

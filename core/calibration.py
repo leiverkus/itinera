@@ -530,6 +530,8 @@ def open_hypotheses(results, name="train", cost_fn_key=None):
     * ``best``: label of the set's best candidate,
     * ``n_open`` / ``n_total``: candidates not separable from it (itself
       included) and candidates in all,
+    * ``n_no_path``: candidates separated only because they leave legs without
+      a path; no interval was computed for them,
     * ``groups``: their groups in ``COST_FUNCTION_GROUPS``, sorted,
     * ``ranges``: ``{parameter: (lowest, highest)}`` among them, for the
       numeric parameters that were varied.
@@ -553,5 +555,7 @@ def open_hypotheses(results, name="train", cost_fn_key=None):
         "testable": tests[best]["n_units"] >= MIN_UNITS,
         "n_units": tests[best]["n_units"], "best": results[best]["label"],
         "n_open": len(still), "n_total": len(results),
+        "n_no_path": sum(1 for t in tests
+                         if t["separable"] and not np.isfinite(t["low"])),
         "groups": sorted({cf.COST_FUNCTION_GROUPS[k] for k in keys}),
         "ranges": ranges}

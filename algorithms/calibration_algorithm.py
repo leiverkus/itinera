@@ -285,18 +285,34 @@ class CalibrationAlgorithm(QgsProcessingAlgorithm):
                     "observation. Stages of one road, or both directions of "
                     "a leg, then make the comparison look too certain.")
             unit = "road(s)" if unit_field else "leg(s)"
+            best = found["best"] or "(base model)"
+            no_path = found["n_no_path"]
+            if found["n_open"] == 1:
+                how = []
+                tested = found["n_total"] - 1 - no_path
+                if tested:
+                    how.append("%d by the fit (90 %% interval, %d %s)"
+                               % (tested, found["n_units"], unit))
+                if no_path:
+                    how.append("%d by missing paths (they leave legs without "
+                               "a path, it does not; no interval computed)"
+                               % no_path)
+                feedback.pushInfo(
+                    "The %s legs separate %s from all other candidates: %s."
+                    % (label, best, ", ".join(how)))
+                continue
+            # Say it in every case: these were ruled out without an interval.
+            ruled_out = (
+                " %d further candidate(s) are ruled out by missing paths (they "
+                "leave legs without a path, %s does not; no interval computed)."
+                % (no_path, best)) if no_path else ""
             if not found["testable"]:
                 feedback.pushWarning(
-                    "The %s legs are too few to tell the candidates apart: "
-                    "%d independent %s with a path, at least %d are needed."
-                    % (label, found["n_units"], unit, MIN_UNITS))
-                continue
-            best = found["best"] or "(base model)"
-            if found["n_open"] == 1:
-                feedback.pushInfo(
-                    "The %s legs separate %s from all other candidates "
-                    "(90 %% interval, %d %s)."
-                    % (label, best, found["n_units"], unit))
+                    "The %s legs are too few to tell %s apart: "
+                    "%d independent %s with a path, at least %d are needed.%s"
+                    % (label, "the other candidates" if no_path
+                       else "the candidates", found["n_units"], unit,
+                       MIN_UNITS, ruled_out))
                 continue
             what = []
             if any("cost_fn" in r["params"] for r in results):
@@ -307,9 +323,9 @@ class CalibrationAlgorithm(QgsProcessingAlgorithm):
             feedback.pushWarning(
                 "The %s legs cannot tell %d of the %d other candidates from "
                 "their best one, %s (90 %% interval, %d %s). Still possible: "
-                "%s. The first place alone is no evidence for one of them."
+                "%s. The first place alone is no evidence for one of them.%s"
                 % (label, found["n_open"] - 1, found["n_total"] - 1, best,
-                   found["n_units"], unit, "; ".join(what)))
+                   found["n_units"], unit, "; ".join(what), ruled_out))
 
     @staticmethod
     def _log_variants(results, metric_name, feedback):
