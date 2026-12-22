@@ -160,12 +160,14 @@ def pandolf(slope, distance, *, mass=70.0, load=0.0, terrain=1.0,
     co-author). They take it from a USARIEM technical note (Santee, Blanchard et
     al. 2003, DTIC ADA415788) and note that it has ``25 - V^2`` by mistake; the
     note itself was not consulted. That G is signed follows from their condition
-    "when G < 0". The earlier model of Santee et al. (2001) has another form,
-    W_level + 2.4 m g h 0.3^(alpha/7.65), but gives nearly the same cost
-    relative to flat ground down to -12 %, the steepest descent measured (see
-    ``tests/test_cost_functions.py``). Gentle descents come out cheaper than
-    flat ground, with the minimum near -10 %, and steeper ones get dearer again
-    (braking).
+    "when G < 0". The earlier model of Santee et al. (2001, p. 564, Eq. 6-7) has
+    another form, W_level + 2.4 m g h 0.3^(alpha/7.65), but gives nearly the
+    same cost relative to flat ground down to -12 %, the steepest descent they
+    measured (see ``tests/test_cost_functions.py``). Beyond that the correction
+    used here rises much faster (at -18 % and no load 0.97 of the flat cost
+    against 0.74), so treat steep descents as extrapolated. Gentle descents come
+    out cheaper than flat ground, with the minimum near -10 % (measured: -8 %,
+    with little difference between -6 and -12 %).
 
     Up to v0.19.1 the grade was taken as |slope| and the misprint was used, so
     every descent cost more than flat ground.

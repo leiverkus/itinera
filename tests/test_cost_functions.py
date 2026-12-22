@@ -137,16 +137,18 @@ def test_pandolf_downhill_reference_values():
 @pytest.mark.parametrize("load", [0.0, 9.1, 18.1])
 def test_pandolf_downhill_agrees_with_santee_2001(load):
     """Independent check of the sign of the grade: the treadmill model of Santee
-    et al. (2001), as printed in Santee, Small & Blanchard (2003, p. 70), over
-    the grades, loads and speed it was measured at. Compared relative to flat
+    et al. (2001, pp. 563-564, Eq. 2, 6 and 7), over the grades, loads and speed
+    it was measured at. Compared relative to flat
     ground, since the two models differ slightly in the level cost. The largest
-    gap is 0.059 (18.1 kg, -12 %); with |grade| it was 0.3 at -2 % and growing."""
+    gap is 0.057 (18.1 kg, -12 %); with |grade| it was 0.3 at -2 % and growing."""
     v, mass = 1.34, 70.0
     grade = np.array([0.0, -0.02, -0.04, -0.08, -0.10, -0.12])
     total = mass + load
     level = 3.28 * total + 71.1
-    alpha = np.degrees(np.arctan(np.abs(grade)))
-    santee = level + 2.4 * total * 9.8 * v * grade * 0.3 ** (alpha / 7.65)
+    angle = np.arctan(grade)
+    climb = v * np.sin(angle)                    # m/s, negative downhill
+    alpha = np.degrees(np.abs(angle))
+    santee = level + 2.4 * total * 9.8 * climb * 0.3 ** (alpha / 7.65)
     ours = cf.pandolf(grade, DIST, mass=mass, load=load, velocity=v)
     assert ours / ours[0] == pytest.approx(santee / santee[0], abs=0.06)
 

@@ -67,11 +67,13 @@ these are in [`references.bib`](references.bib).
   The tests compare it with an earlier model in another form: Santee, W. R.,
   Allison, W. F., Blanchard, L. A. & Small, M. G. (2001). A proposed model for
   load carriage on sloped terrain. *Aviation, Space, and Environmental Medicine*
-  72(6): 562–566, taken from Santee, W. R., Small, M. G. & Blanchard, L. A.
-  (2003). Application of energy cost algorithms for load carriage to field data.
-  *Journal of the Human-Environmental System* 6(2): 69–76, p. 70.
+  72(6): 562–566, Eq. 2, 6 and 7; repeated in Santee, W. R., Small, M. G. &
+  Blanchard, L. A. (2003). Application of energy cost algorithms for load carriage
+  to field data. *Journal of the Human-Environmental System* 6(2): 69–76, p. 70.
   doi:10.1618/jhes.6.69. Relative to flat ground both agree within 0.06 down to
-  −12 %, the steepest descent measured; steeper descents are extrapolated.
+  −12 %, the steepest descent they measured. On steeper descents Itinera's
+  correction rises much faster than the 2001 model (at −18 % without load 0.97 of
+  the flat cost against 0.74), so results there are extrapolated.
 
 - **Multi-criteria composite friction** (`composite_friction`)
   Herzog, I. (2022), as below — proposes slope × hydrological-cost composites;
