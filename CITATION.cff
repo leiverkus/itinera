@@ -81,6 +81,9 @@ identifiers:
   - type: doi
     value: "10.5281/zenodo.25500219"
     description: "Version DOI of Itinera v0.19.1 on Zenodo"
+  - type: doi
+    value: "10.5281/zenodo.25531705"
+    description: "Version DOI of Itinera v0.20.0 on Zenodo"
 references:
   - type: software
     title: "leastcostpath: Modelling Pathways and Movement Potential Within a Landscape"
