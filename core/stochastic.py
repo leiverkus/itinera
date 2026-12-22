@@ -343,8 +343,11 @@ def stochastic_lcp(dem, cellsize, cost_fn, origin, destinations, n_iter, rng,
                 "cost_weights must be finite, non-negative, one per cost "
                 "function, with a positive sum")
         weights = weights / weights.sum()
+    # A function with weight 0 is never drawn, so it must not stop the run.
+    used = [weights is None or weights[i] > 0 for i in range(n_fns)]
 
-    if param_jitter > 0 and pandolf in fns and "mass" in (cost_params or {}):
+    if (param_jitter > 0 and "mass" in (cost_params or {})
+            and any(u and fn is pandolf for u, fn in zip(used, fns))):
         # Otherwise a run would fail at the first unlucky draw.
         lightest = cost_params["mass"] * (1.0 - param_jitter)
         if lightest < PANDOLF_MIN_MASS:
@@ -358,7 +361,8 @@ def stochastic_lcp(dem, cellsize, cost_fn, origin, destinations, n_iter, rng,
     if fixed_matrix:
         static = [build_conductance(
             dem, cellsize, fn, neighbours=neighbours, multiplier=multiplier,
-            cost_params=cost_params)[0] for fn in fns]
+            cost_params=cost_params)[0] if u else None
+            for u, fn in zip(used, fns)]
 
     freq = np.zeros(n_cells, dtype=np.float64)
     iterations = n_iter

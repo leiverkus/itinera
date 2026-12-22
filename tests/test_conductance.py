@@ -6,7 +6,8 @@ import pytest
 
 from core import cost_functions as cf
 from core.conductance import (
-    build_conductance, rowcol_to_node, node_to_rowcol,
+    build_conductance, build_conductance_friction, node_to_rowcol,
+    rowcol_to_node,
 )
 from core.lcp import least_cost_path
 
@@ -148,3 +149,34 @@ def test_knight_move_needs_both_crossed_cells():
         dem[blocked] = np.nan
         m, _, _ = build_conductance(dem, 10.0, cf.tobler, neighbours=16)
         assert (m[0, 5] > 0) == is_open
+
+
+@pytest.mark.parametrize("neighbours", [4, 8, 16])
+@pytest.mark.parametrize("builder", ["multiplier", "nodata", "friction"])
+def test_dropped_edges_do_not_reach_the_cost_function(
+        cellsize, neighbours, builder):
+    """Regression: an implausible Pandolf rate on an edge that a barrier removes
+    stopped the run. Here only the edges at the closed cell are sloped."""
+    dem = np.full((7, 7), 100.0)
+    dem[3, 3] = 100.0 + 0.06 * cellsize
+    closed = np.zeros(dem.shape, dtype=bool)
+    closed[3, 3] = True
+    params = {"velocity": 0.1, "terrain": 50.0}
+
+    def build(shut):
+        layer = np.where(shut, 0.0, 1.0)
+        if builder == "friction":
+            return build_conductance_friction(
+                layer, cellsize, neighbours, dem=dem, cost_fn=cf.pandolf,
+                cost_params=params)[0]
+        kwargs = ({"multiplier": layer} if builder == "multiplier"
+                  else {"nodata_mask": shut})
+        return build_conductance(dem, cellsize, cf.pandolf, neighbours,
+                                 cost_params=params, **kwargs)[0]
+
+    m = build(closed)
+    node = 3 * 7 + 3
+    assert m[node].nnz == 0 and m[:, node].nnz == 0
+    assert m.nnz > 0 and np.all(m.data > 0)
+    with pytest.raises(ValueError, match="standing still"):
+        build(np.zeros_like(closed))
