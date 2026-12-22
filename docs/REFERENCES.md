@@ -54,11 +54,16 @@ these are in [`references.bib`](references.bib).
   expenditure with loads while standing or walking very slowly. *Journal of
   Applied Physiology* 43(4): 577–581. doi:10.1152/jappl.1977.43.4.577. — Adds
   body mass, carried load and a terrain factor (threaded from the GUI via
-  `cost_params`). For downhill travel the Santee/Yokota correction is applied:
+  `cost_params`). For downhill travel the Santee correction is applied:
   Santee, W. R., Allison, W. F., Blanchard, L. A. & Small, M. G. (2001). A
   proposed model for load carriage on sloped terrain. *Aviation, Space, and
   Environmental Medicine* 72(6): 562–566; refined in Yokota, M., Berglund,
-  L. G., Santee, W. R., Buller, M. J. & Hoyt, R. W. (2004).
+  L. G., Santee, W. R., Buller, M. J. & Hoyt, R. W. (2004). Itinera uses the form
+  printed by Looney, D. P., Santee, W. R., Karis, A. J., et al. (2018). Metabolic
+  costs of military load carriage over complex terrain. *Military Medicine*
+  183(9–10): e357–e362, Table I. doi:10.1093/milmed/usx099. They apply it where
+  the grade is negative and correct a misprint in the original (25·V², not
+  25 − V²).
 
 - **Multi-criteria composite friction** (`composite_friction`)
   Herzog, I. (2022), as below — proposes slope × hydrological-cost composites;

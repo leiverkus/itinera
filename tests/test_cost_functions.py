@@ -12,18 +12,6 @@ DIST = 10.0
 ALL_FUNCS = [(k, f) for k, f in cf.COST_FUNCTIONS.items()
              if k not in cf.NEEDS_USER_INPUT]
 
-# Functions where uphill must cost more than the mirrored downhill. One model is
-# intentionally excluded because it makes *downhill* the costlier direction at
-# moderate gradients:
-#   * Pandolf — the Santee/Yokota eccentric-braking correction, which at +-0.3
-#               makes a steep descent dearer than the climb.
-# (Llobera & Sluckin bottoms out on a *gentle* downhill ~-0.175, but by +-0.3 its
-# signed linear term makes the climb the dearer direction — so it belongs here;
-# its downhill optimum is pinned separately in test_llobera_sluckin_downhill_optimum.)
-UPHILL_COSTLIER = {"tobler", "tobler_offpath", "herzog", "naismith",
-                   "irmischer_clarke", "minetti", "llobera_sluckin",
-                   "wheeled", "pack_animal"}
-
 
 def test_registry_is_aligned():
     """COST_FUNCTIONS, labels and keys must stay positionally aligned."""
@@ -70,10 +58,7 @@ def test_symmetric_functions_are_symmetric(key, fn):
 def test_uphill_vs_downhill(key, fn):
     up = float(fn(np.array([0.3]), DIST)[0])
     down = float(fn(np.array([-0.3]), DIST)[0])
-    if key in UPHILL_COSTLIER:
-        assert up > down, key
-    else:  # pandolf: the Santee/Yokota correction makes steep descent dearer
-        assert up < down, key
+    assert up > down, key
 
 
 @pytest.mark.parametrize("key,fn", ALL_FUNCS)
@@ -134,6 +119,32 @@ def test_pandolf_monotonic_in_load():
     light = cf.pandolf(slopes, DIST, load=0.0)
     heavy = cf.pandolf(slopes, DIST, load=30.0)
     assert np.all(heavy > light)
+
+
+def test_pandolf_downhill_reference_values():
+    """Looney et al. (2018, Table I), computed by hand for W = 70, V = 1.34:
+    signed grade and 25 V^2 (not 25 - V^2), in watts."""
+    v = 1.34
+    level = 1.5 * 70 + 70 * 1.5 * v ** 2
+    for grade in (-5.0, -10.0, -20.0):
+        expected = (level + 70 * 0.35 * v * grade
+                    - (grade * 70 * v / 3.5 - (grade + 6.0) ** 2
+                       + 25.0 * v ** 2))
+        watts = cf.pandolf(np.array([grade / 100.0]), 1.0, velocity=v)[0] * v
+        assert watts == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("load", [0.0, 30.0])
+def test_pandolf_gentle_descent_is_cheaper_than_flat(load):
+    """Regression: |grade| in the correction made every descent dearer than
+    flat ground. The minimum lies on a moderate descent, and braking makes
+    steep ones dear again."""
+    s = np.linspace(-0.5, 0.0, 501)
+    cost = cf.pandolf(s, DIST, load=load)
+    assert -0.15 < s[np.argmin(cost)] < -0.05
+    flat = cost[-1]
+    assert np.all(cost[(s >= -0.10) & (s <= -0.02)] < flat)
+    assert cost[0] > flat
 
 
 def test_pandolf_params_flow_through():

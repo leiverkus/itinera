@@ -150,11 +150,20 @@ def pandolf(slope, distance, *, mass=70.0, load=0.0, terrain=1.0,
         M = 1.5 W + 2.0 (W+L)(L/W)^2 + N (W+L)(1.5 V^2 + 0.35 V G)
 
     with W = body mass (kg), L = carried load (kg), N = terrain factor,
-    V = walking velocity (m/s) and G = |slope| * 100 (grade %). For *downhill*
-    travel (signed grade < 0) the Santee et al. (2001) / Yokota et al. (2004)
-    correction is subtracted to model the (eccentric) cost of descent:
+    V = walking velocity (m/s) and G = slope * 100, the **signed** grade in %
+    (negative downhill). For G < 0 the correction of Santee et al. (2001) is
+    subtracted, because Pandolf alone makes descents far too cheap:
 
-        M_dh = M - N [ G(W+L)V/3.5 - (W+L)(G+6)^2/W + (25 - V^2) ]
+        M_dh = M - N [ G(W+L)V/3.5 - (W+L)(G+6)^2/W + 25 V^2 ]
+
+    This is the form printed by Looney et al. (2018, Table I; Santee is a
+    co-author), who note that the original has ``25 - V^2`` by mistake. That G
+    is signed follows from their condition "when G < 0"; the 2001 paper itself
+    was not consulted. Gentle descents come out cheaper than flat ground, with
+    the minimum near -10 %, and steeper ones get dearer again (braking).
+
+    Up to v0.19.1 the grade was taken as |slope| and the misprint was used, so
+    every descent cost more than flat ground.
 
     Edge cost is energy = M * (distance / V) in joules. When ``velocity`` is
     None, V is derived per-edge from the Tobler on-path speed at the signed
@@ -174,12 +183,11 @@ def pandolf(slope, distance, *, mass=70.0, load=0.0, terrain=1.0,
     V = np.clip(V, _EPS, None)
 
     g = slope * 100.0                            # signed grade (%)
-    a = np.abs(g)                                # grade magnitude
     base = 1.5 * W + 2.0 * (W + L) * (L / W) ** 2 \
-        + N * (W + L) * (1.5 * V**2 + 0.35 * V * a)
-    correction = N * (a * (W + L) * V / 3.5
-                      - (W + L) * (a + 6.0) ** 2 / W
-                      + (25.0 - V**2))
+        + N * (W + L) * (1.5 * V**2 + 0.35 * V * g)
+    correction = N * (g * (W + L) * V / 3.5
+                      - (W + L) * (g + 6.0) ** 2 / W
+                      + 25.0 * V**2)
     metabolic = np.where(g >= 0.0, base, base - correction)
     metabolic = np.clip(metabolic, _EPS, None)
     return metabolic * (distance / V)
