@@ -69,7 +69,7 @@ Literature for every method is in [REFERENCES.md](REFERENCES.md) /
   | Llobera & Sluckin | Llobera & Sluckin 2007 (Eq. 16) | metabolic energy | uphill costlier; minimum on gentle downhill (~−0.175) |
   | Irmischer & Clarke | Irmischer & Clarke 2018 | travel time | GPS-calibrated; uphill costlier |
   | Minetti | Minetti et al. 2002 | metabolic energy | uphill costlier; minimum on gentle downhill |
-  | Pandolf | Pandolf 1977 + Santee 2001 | metabolic energy | load-aware; uphill costlier; minimum on a descent of about −10 % |
+  | Pandolf | Pandolf 1977 + Santee 2003 | metabolic energy | load-aware; uphill costlier; minimum on a descent of about −10 % |
   | Wheeled (cart) | *experimental heuristic* (concept: Herzog 2013; Verhagen 2019) | critical slope | uphill costlier; 8 % up / 15 % down (illustrative defaults) — **direction-dependent** |
   | Pack animal | *experimental heuristic* (no validated function exists) | critical slope | uphill costlier; ~25 % critical up (illustrative default) |
   | Herzog vehicle | Herzog 2014 (sect. 5.1.4) | critical slope | **symmetric** by design: `1 + (abs(s)/š)²`, š = 8 % default (range 8–15 %) |

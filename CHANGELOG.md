@@ -17,11 +17,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Pandolf: descents were far too expensive. Results change; please repeat runs
-  with this cost function.** The downhill correction (Santee et al. 2001) took the
-  grade without its sign and used a misprint of the original (`25 − V²` instead of
+  with this cost function.** The downhill correction (Santee et al. 2003) took the
+  grade without its sign and used a misprint of its source (`25 − V²` instead of
   `25·V²`, see Looney et al. 2018), so even a gentle descent cost more than flat
   ground. Now the minimum lies on a descent of about 10 %, as with Minetti. Flat
-  ground and climbs are unchanged.
+  ground and climbs are unchanged. The result agrees with the separate treadmill
+  model of Santee et al. (2001) down to −12 %. The references had named that paper as
+  the source of the correction; this is corrected.
 - **Multipart lines** were cut to their first part without notice in the
   validation tools and in *Calibrate cost model*, which gave wrong metrics and leg
   ends. The parts are now joined; if they do not join end to start, the leg is

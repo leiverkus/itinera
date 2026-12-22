@@ -141,7 +141,7 @@ anisotropy. Paths are solved with `scipy.sparse.csgraph.dijkstra`.
 Cost functions included (eleven, plus a user formula and a slope-cost
 table): Tobler (on/off-path), Herzog, Naismith, Llobera & Sluckin, **Irmischer & Clarke** (GPS-calibrated speed), **Minetti**
 (cost of transport), **Pandolf** (load-aware metabolic rate with the
-Santee/Yokota downhill correction), and the movement-mode presets **Wheeled**
+Santee downhill correction), and the movement-mode presets **Wheeled**
 (cart) and **Pack animal** — **experimental Itinera heuristics** (anisotropic
 critical-slope functions with illustrative default thresholds; the critical-slope
 *concept* is from Herzog 2013 / Verhagen 2019, but Herzog's vehicle function is

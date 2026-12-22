@@ -142,8 +142,8 @@ def minetti(slope, distance, **_):
 
 def pandolf(slope, distance, *, mass=70.0, load=0.0, terrain=1.0,
             velocity=None, **_):
-    """Pandolf et al. (1977) metabolic rate, with the Santee/Yokota downhill
-    correction, as an energy cost.
+    """Pandolf et al. (1977) metabolic rate, with the downhill correction of
+    Santee et al. (2003), as an energy cost.
 
     Metabolic rate (Watts):
 
@@ -151,16 +151,21 @@ def pandolf(slope, distance, *, mass=70.0, load=0.0, terrain=1.0,
 
     with W = body mass (kg), L = carried load (kg), N = terrain factor,
     V = walking velocity (m/s) and G = slope * 100, the **signed** grade in %
-    (negative downhill). For G < 0 the correction of Santee et al. (2001) is
+    (negative downhill). For G < 0 the correction of Santee et al. (2003) is
     subtracted, because Pandolf alone makes descents far too cheap:
 
         M_dh = M - N [ G(W+L)V/3.5 - (W+L)(G+6)^2/W + 25 V^2 ]
 
     This is the form printed by Looney et al. (2018, Table I; Santee is a
-    co-author), who note that the original has ``25 - V^2`` by mistake. That G
-    is signed follows from their condition "when G < 0"; the 2001 paper itself
-    was not consulted. Gentle descents come out cheaper than flat ground, with
-    the minimum near -10 %, and steeper ones get dearer again (braking).
+    co-author). They take it from a USARIEM technical note (Santee, Blanchard et
+    al. 2003, DTIC ADA415788) and note that it has ``25 - V^2`` by mistake; the
+    note itself was not consulted. That G is signed follows from their condition
+    "when G < 0". The earlier model of Santee et al. (2001) has another form,
+    W_level + 2.4 m g h 0.3^(alpha/7.65), but gives nearly the same cost
+    relative to flat ground down to -12 %, the steepest descent measured (see
+    ``tests/test_cost_functions.py``). Gentle descents come out cheaper than
+    flat ground, with the minimum near -10 %, and steeper ones get dearer again
+    (braking).
 
     Up to v0.19.1 the grade was taken as |slope| and the misprint was used, so
     every descent cost more than flat ground.
