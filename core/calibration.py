@@ -259,6 +259,13 @@ def calibrate(dem, gt, cost_fn_key, legs, grid, base_params=None,
         raise CalibrationError("no training legs")
     if not grid:
         raise CalibrationError("no candidates")
+    for cand in grid:                        # before any candidate is run
+        mass = cand.get("mass", (base_params or {}).get("mass"))
+        if cand.get("cost_fn", cost_fn_key) == "pandolf" and mass is not None:
+            try:
+                cf.check_pandolf_mass(mass)
+            except ValueError as exc:
+                raise CalibrationError("%s: %s" % (describe(cand), exc))
     total = len(grid) * (1 + n_variants)
     done = 0
 

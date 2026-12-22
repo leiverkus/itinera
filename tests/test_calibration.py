@@ -76,6 +76,17 @@ def test_expand_grid_cap():
         expand_grid(spec)
 
 
+def test_pandolf_mass_is_checked_before_the_search():
+    dem = _hills()
+    legs = _legs_from(build_conductance(dem, 10.0, cf.tobler)[0])
+    calls = []
+    grid = expand_grid({"cost_fn": ["tobler", "pandolf"], "mass": [70.0, 10.0]})
+    with pytest.raises(CalibrationError, match="mass=10.*at least 25 kg"):
+        calibrate(dem, GT, "tobler", legs, grid, progress=calls.append)
+    assert calls == []
+    assert calibrate(dem, GT, "tobler", legs, [{"mass": 10.0}])
+
+
 def test_recovers_critical_slope():
     dem = _hills()
     true = build_conductance(dem, 10.0, cf.herzog_vehicle,

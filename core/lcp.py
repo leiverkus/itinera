@@ -22,21 +22,23 @@ def least_cost_path(matrix, origin, destination):
     nodes is a list from origin to destination (inclusive); empty if no path.
     For several destinations use :func:`least_cost_paths`.
     """
-    return least_cost_paths(matrix, origin, [destination])[0]
+    return next(least_cost_paths(matrix, origin, [destination]))
 
 
 def least_cost_paths(matrix, origin, destinations):
     """The cheapest paths from one origin to several destinations.
 
-    Returns one ``(nodes, total_cost)`` per destination, in order, each the same
-    as from :func:`least_cost_path`. One Dijkstra run reaches every node, so
-    this takes hardly longer than a single path.
+    Returns an iterator over one ``(nodes, total_cost)`` per destination, in
+    order, each the same as from :func:`least_cost_path`. One Dijkstra run
+    reaches every node, so this takes hardly longer than a single path. The run
+    happens on the call; each path is built only when it is asked for, so many
+    long paths need not be in memory together.
     """
     dist, predecessors = dijkstra(
         matrix, directed=True, indices=origin,
         return_predecessors=True, min_only=False,
     )
-    return [_trace(dist, predecessors, origin, d) for d in destinations]
+    return (_trace(dist, predecessors, origin, d) for d in destinations)
 
 
 def _trace(dist, predecessors, origin, destination):

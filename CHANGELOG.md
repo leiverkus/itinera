@@ -12,7 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **FETE, stochastic paths, batch validation, calibration and *Least-cost path*
   run one search per starting point** instead of one per path. FETE with 20 points
   on 500 × 500 cells takes 0.6 s instead of 11 s. Results are the same. New in the
-  library: `least_cost_paths`.
+  library: `least_cost_paths`, which returns the paths one by one.
+- **Pandolf stops with an error for a body mass below 25 kg** and wherever walking
+  would cost less than half of standing still. There the downhill correction makes
+  descents almost free, and paths would follow them. A parameter jitter or a
+  calibration grid that leads to such a mass is reported before the run starts.
 
 ### Fixed
 
@@ -31,7 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in the library: `join_line_parts`.
 - **Calibration**: legs with an empty set field counted as validation legs. They are
   now left out with a warning. In batch validation such legs were listed as "NULL".
-
+  An empty value marking training legs is rejected when a set field is chosen; it
+  made exactly the legs without a value the training legs.
 - **Calibration log** named a 90 % interval even where the best candidate was separated
   from the others only because these leave legs without a path, for which no interval is
   computed. It now says which of the two decided, also with fewer than six legs or

@@ -132,7 +132,9 @@ Literature for every method is in [REFERENCES.md](REFERENCES.md) /
   **Pandolf** additionally takes a body mass, carried load and terrain factor.
   These appear as *advanced* parameters on every algorithm that builds a cost
   surface (collapsed unless Pandolf is selected); other cost functions ignore
-  them.
+  them. The body mass must be at least 25 kg: for lighter bodies the downhill
+  correction makes descents almost free, so the run stops with an error. The same
+  happens if other values lead to a rate below half of that for standing still.
 
   **Critical slopes** for *Wheeled* and *Pack animal* are advanced parameters
   too: *Critical uphill slope [%]* and *Critical downhill slope [%]*. The
@@ -560,7 +562,7 @@ run from the Toolbox, the graphical modeller, the Python console, or
   multiplier, moving leg ends, buffer), plus:
   - **Value marking training legs** (default `training`, not case-sensitive);
     all other legs are validation legs, except that legs with an empty set field
-    are left out with a warning. Without a set field every leg trains
+    are left out with a warning. With a set field this value must not be empty. Without a set field every leg trains
     and nothing validates — the log warns.
   - **Road field** (optional): legs with the same value, e.g. the road's name,
     count as one observation in the comparison of the candidates (see *Can the

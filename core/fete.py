@@ -48,8 +48,8 @@ def fete(matrix, nodes, n_cells, progress=None, return_paths=False):
 
     for i, origin in enumerate(nodes if len(nodes) > 1 else []):
         others = [j for j in range(len(nodes)) if j != i]
-        found = least_cost_paths(matrix, origin, [nodes[j] for j in others])
-        for j, (path, cost) in zip(others, found):
+        for j, (path, cost) in zip(others, least_cost_paths(
+                matrix, origin, [nodes[j] for j in others])):
             freq[path] += 1.0                # a path visits each cell once
             if return_paths and path:
                 paths.append((i, j, path, cost))

@@ -24,6 +24,7 @@ from qgis.core import (
     QgsProcessingParameterFile, QgsProcessingParameterEnum,
 )
 
+from ..core.cost_functions import PANDOLF_MIN_MASS
 from ..core.slope_table import UNITS as _TABLE_UNITS
 
 MASS = "BODY_MASS"
@@ -51,7 +52,8 @@ def add_cost_params(alg):
     advanced = QgsProcessingParameterNumber.Double
 
     mass = QgsProcessingParameterNumber(
-        MASS, "Body mass [kg] (Pandolf cost function)",
+        MASS, "Body mass [kg] (Pandolf cost function; at least %g)"
+        % PANDOLF_MIN_MASS,
         type=advanced, defaultValue=70.0, minValue=1.0)
     load = QgsProcessingParameterNumber(
         LOAD, "Carried load [kg] (Pandolf cost function)",

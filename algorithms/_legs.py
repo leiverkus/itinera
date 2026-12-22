@@ -32,8 +32,13 @@ def read_legs(source, grid, n_cols, xform, resolve, feedback,
     a ``train_value``, a leg whose set field is empty belongs to neither set.
     ``unit`` is the ``unit_field``'s value as text (``None`` without a field or
     value): legs sharing it are not independent of each other.
-    Legs that cannot be used are skipped with a warning.
+    Legs that cannot be used are skipped with a warning. A blank ``train_value``
+    raises ``ValueError``: it would match exactly the legs without a value.
     """
+    if set_field and train_value is not None and not train_value.strip():
+        raise ValueError(
+            "A set field is chosen, but the value marking training legs is "
+            "empty. Enter it, or clear the set field to train on every leg.")
     legs = []
     for feat in source.getFeatures(QgsFeatureRequest()):
         fid = int(feat.id())

@@ -185,6 +185,19 @@ def test_param_jitter_spreads_corridor(cellsize):
     assert np.any((jit > 0) & (jit < 1))       # jitter perturbs the route
 
 
+def test_param_jitter_must_keep_pandolf_mass_valid(cellsize):
+    """Reported before the first run, not at some unlucky draw."""
+    dem = _hill_dem()
+    args = (dem, cellsize, cf.pandolf, 0, [dem.size - 1], 2)
+    with pytest.raises(ValueError, match="smaller jitter"):
+        stochastic_lcp(*args, np.random.default_rng(0), param_jitter=0.7,
+                       cost_params={"mass": 70.0})
+    # irrelevant to a function that ignores the mass
+    stochastic_lcp(dem, cellsize, cf.tobler, 0, [dem.size - 1], 2,
+                   np.random.default_rng(0), param_jitter=0.7,
+                   cost_params={"mass": 70.0})
+
+
 def test_cost_weights_validation(cellsize):
     dem = _hill_dem()
     n = dem.shape[1]

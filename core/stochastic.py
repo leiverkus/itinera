@@ -34,6 +34,7 @@ from scipy.ndimage import gaussian_filter
 from scipy.sparse import csr_matrix
 
 from .conductance import build_conductance
+from .cost_functions import PANDOLF_MIN_MASS, pandolf
 from .lcp import least_cost_paths
 
 _EPS = 1e-12
@@ -342,6 +343,15 @@ def stochastic_lcp(dem, cellsize, cost_fn, origin, destinations, n_iter, rng,
                 "cost_weights must be finite, non-negative, one per cost "
                 "function, with a positive sum")
         weights = weights / weights.sum()
+
+    if param_jitter > 0 and pandolf in fns and "mass" in (cost_params or {}):
+        # Otherwise a run would fail at the first unlucky draw.
+        lightest = cost_params["mass"] * (1.0 - param_jitter)
+        if lightest < PANDOLF_MIN_MASS:
+            raise ValueError(
+                "with a parameter jitter of %g the body mass can fall to %g kg, "
+                "but Pandolf needs at least %g kg. Use a smaller jitter."
+                % (param_jitter, lightest, PANDOLF_MIN_MASS))
 
     fixed_matrix = rmse <= 0 and param_jitter <= 0
     static = None

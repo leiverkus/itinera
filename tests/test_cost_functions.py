@@ -166,6 +166,36 @@ def test_pandolf_gentle_descent_is_cheaper_than_flat(load):
     assert cost[0] > flat
 
 
+def test_pandolf_rejects_too_light_bodies():
+    """Regression: at 10 kg a descent of 8 % came out negative and was raised to
+    almost zero, so it was free."""
+    for mass in (10.0, 0.0, -70.0, cf.PANDOLF_MIN_MASS - 0.1, float("nan")):
+        with pytest.raises(ValueError, match="at least 25 kg"):
+            cf.pandolf(np.array([-0.08]), DIST, mass=mass)
+
+
+@pytest.mark.parametrize("mass", [cf.PANDOLF_MIN_MASS, 40.0, 70.0, 120.0])
+def test_pandolf_walking_never_costs_less_than_standing(mass):
+    """At Tobler's speed this holds for every accepted mass, whatever the load
+    and terrain, so no edge is nearly free."""
+    s = np.linspace(-1.0, 1.0, 2001)
+    time = cf.tobler(s, DIST)
+    for load in (0.0, 5.0, 15.0, 40.0, 100.0):
+        standing = 1.5 * mass + 2 * (mass + load) * (load / mass) ** 2
+        for terrain in (0.1, 1.0, 2.1, 5.0):
+            cost = cf.pandolf(s, DIST, mass=mass, load=load, terrain=terrain)
+            assert np.all(cost >= 0.999 * standing * time)
+
+
+def test_pandolf_rejects_implausible_rates():
+    """A fixed speed or an extreme terrain factor can do the same as a low
+    mass; NoData slopes must not trigger the check."""
+    s = np.array([-0.06, np.nan])
+    assert np.isfinite(cf.pandolf(s, DIST, velocity=0.1)[0])
+    with pytest.raises(ValueError, match="standing still"):
+        cf.pandolf(s, DIST, velocity=0.1, terrain=50.0)
+
+
 def test_pandolf_params_flow_through():
     """mass, terrain and velocity must all change the result."""
     s = np.array([0.15])
