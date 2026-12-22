@@ -364,6 +364,24 @@ def mean_pairwise_overlap(paths, distance, step=None):
 
 # --- batch validation against many reference legs --------------------------
 
+def join_line_parts(parts):
+    """Join the parts of a multipart line into one Nx2 array.
+
+    Every part must start where the one before it ends (equal up to round-off).
+    Returns ``None`` if they do not: such parts form no single route, and
+    bridging or dropping them would falsify every metric. Parts with fewer than
+    two vertices are ignored; without any other part the result is empty.
+    """
+    parts = [np.asarray(p, dtype=float) for p in parts if len(p) > 1]
+    if not parts:
+        return np.empty((0, 2))
+    tol = 1e-9 * max(float(np.abs(p).max()) for p in parts)
+    for before, after in zip(parts, parts[1:]):
+        if np.abs(after[0] - before[-1]).max() > tol:
+            return None
+    return np.vstack([parts[0]] + [p[1:] for p in parts[1:]])
+
+
 def path_length(coords):
     """Arc length of a polyline (Nx2 coordinates, map units)."""
     coords = np.asarray(coords, dtype=float)

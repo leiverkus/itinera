@@ -9,7 +9,16 @@ compared with.
 
 from qgis.core import QgsFeatureRequest
 
-from ._points import feature_line_coords
+from ._points import DisjointLineError, feature_line_coords
+
+
+def _field_text(feature, field):
+    """A field's value as text; "" if it is empty (None or, in older PyQt, a
+    null QVariant, whose text would be "NULL")."""
+    value = feature[field]
+    if value is None or (hasattr(value, "isNull") and value.isNull()):
+        return ""
+    return str(value)
 
 
 def read_legs(source, grid, n_cols, xform, resolve, feedback,
@@ -19,7 +28,8 @@ def read_legs(source, grid, n_cols, xform, resolve, feedback,
     Each dict has ``fid``, ``start`` / ``end`` (node indices), ``ref`` (Nx2
     coordinates in the DEM CRS), ``set_name`` (the set field's value as text,
     "" without a field) and ``set``: ``"train"`` when there is no set field or
-    the value equals ``train_value`` (case-insensitive), else ``"valid"``.
+    the value equals ``train_value`` (case-insensitive), else ``"valid"``. With
+    a ``train_value``, a leg whose set field is empty belongs to neither set.
     ``unit`` is the ``unit_field``'s value as text (``None`` without a field or
     value): legs sharing it are not independent of each other.
     Legs that cannot be used are skipped with a warning.
@@ -28,7 +38,11 @@ def read_legs(source, grid, n_cols, xform, resolve, feedback,
     for feat in source.getFeatures(QgsFeatureRequest()):
         fid = int(feat.id())
         label = "Leg %d" % fid
-        ref = feature_line_coords(feat, xform)
+        try:
+            ref = feature_line_coords(feat, xform)
+        except DisjointLineError as exc:
+            feedback.pushWarning("%s: %s. Skipped." % (label, exc))
+            continue
         if ref is None:
             feedback.pushWarning("%s has no line geometry – skipped." % label)
             continue
@@ -48,19 +62,17 @@ def read_legs(source, grid, n_cols, xform, resolve, feedback,
             nodes.append(node)
         if nodes is None:
             continue
-        set_name = ""
-        if set_field:
-            value = feat[set_field]
-            set_name = "" if value is None else str(value)
+        set_name = _field_text(feat, set_field) if set_field else ""
         is_train = (not set_field or train_value is None
                     or set_name.strip().lower() == train_value.strip().lower())
+        if not is_train and not set_name.strip() and train_value is not None:
+            feedback.pushWarning(
+                "%s has no value in the set field, so it counts neither as "
+                "training nor as validation leg – skipped." % label)
+            continue
         unit = None
         if unit_field:
-            value = feat[unit_field]
-            # An empty field is None or, in older PyQt, a null QVariant.
-            if value is not None and not (
-                    hasattr(value, "isNull") and value.isNull()):
-                unit = str(value).strip() or None
+            unit = _field_text(feat, unit_field).strip() or None
         legs.append({"fid": fid, "start": nodes[0], "end": nodes[1],
                      "ref": ref, "set_name": set_name, "unit": unit,
                      "set": "train" if is_train else "valid"})
