@@ -1,7 +1,12 @@
 # -*- coding: utf-8 -*-
 """From-Everywhere-To-Everywhere traversal frequency."""
 
+from itertools import permutations
+
+import numpy as np
+
 from core import cost_functions as cf
+from core import lcp
 from core.conductance import build_conductance
 from core.fete import fete
 
@@ -70,3 +75,20 @@ def test_routes_are_directed(slope_dem, cellsize):
     rev = next(p for (i, j, p, _) in paths if (i, j) == (1, 0))
     assert fwd[0] == a and fwd[-1] == b
     assert rev[0] == b and rev[-1] == a
+
+
+def test_one_dijkstra_run_per_point(cellsize, monkeypatch):
+    """Routes from one point share a run, and equal the pairwise paths."""
+    dem = np.random.default_rng(5).random((15, 15)) * 20.0
+    m, rows, cols = build_conductance(dem, cellsize, cf.tobler)
+    nodes = [0, 14, 112, 200, 224]
+    expected = [(i, j, *lcp.least_cost_path(m, nodes[i], nodes[j]))
+                for i, j in permutations(range(len(nodes)), 2)]
+
+    runs = []
+    dijkstra = lcp.dijkstra
+    monkeypatch.setattr(lcp, "dijkstra", lambda *args, **kwargs: (
+        runs.append(1), dijkstra(*args, **kwargs))[1])
+    _, paths = fete(m, nodes, rows * cols, return_paths=True)
+    assert paths == expected
+    assert len(runs) == len(nodes)

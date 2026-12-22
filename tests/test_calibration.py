@@ -162,6 +162,17 @@ def test_evaluate_legs_matches_lcp():
             least_cost_path(m, leg["start"], leg["end"])[1])
 
 
+def test_legs_sharing_a_start_keep_their_order():
+    m = build_conductance(_hills(), 10.0, cf.tobler)[0]
+    ref = np.array([[500000.0, 4500000.0], [500300.0, 4499700.0]])
+    legs = [{"start": s, "end": e, "ref": ref}
+            for s, e in ((0, 899), (29, 870), (0, 450), (29, 0))]
+    out = evaluate_legs(m, legs, N, GT, 10.0)
+    for leg, r in zip(legs, out):
+        assert (r["nodes"], r["cost"]) == least_cost_path(
+            m, leg["start"], leg["end"])
+
+
 def test_mean_breaks_median_ties():
     """Several weights reproduce most legs (median 0); the mean must pick
     the one that reproduces all of them."""

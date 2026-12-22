@@ -19,7 +19,7 @@ else:
     _FIELD_INT, _FIELD_DOUBLE = QVariant.Int, QVariant.Double
 
 from ..core.conductance import build_conductance
-from ..core.lcp import least_cost_path
+from ..core.lcp import least_cost_paths
 from ..core import cost_functions as cf
 from ._raster_params import (
     load_aligned_raster, load_metric_grid, warn_if_large,
@@ -111,8 +111,8 @@ class LcpAlgorithm(QgsProcessingAlgorithm):
             QgsWkbTypes.LineString, grid_crs(dem_layer))
 
         dest_xform = make_transform(dest_src.sourceCrs(), dem_crs, tc)
-        dests = list(dest_src.getFeatures(QgsFeatureRequest()))
-        for i, feat in enumerate(dests):
+        targets = []                    # (position, node, shift) of usable ones
+        for i, feat in enumerate(dest_src.getFeatures(QgsFeatureRequest())):
             x, y = feature_xy(feat, dest_xform)
             r, c = grid.xy_to_rowcol(x, y)
             if not grid.in_bounds(r, c):
@@ -124,7 +124,16 @@ class LcpAlgorithm(QgsProcessingAlgorithm):
                 feedback.pushWarning(resolve.last_error + " Skipped.")
                 continue
 
-            path_nodes, total = least_cost_path(matrix, origin_node, dest_node)
+            targets.append((i, dest_node, dest_shift))
+
+        # One Dijkstra run serves all destinations.
+        found = (least_cost_paths(matrix, origin_node,
+                                  [node for _, node, _ in targets])
+                 if targets else [])
+        for k, ((i, _, dest_shift), (path_nodes, total)) in enumerate(
+                zip(targets, found)):
+            if feedback.isCanceled():
+                break
             if not path_nodes:
                 feedback.pushWarning("No path to destination %d." % i)
                 continue
@@ -140,7 +149,7 @@ class LcpAlgorithm(QgsProcessingAlgorithm):
             out_feat.setAttributes(
                 [i, float(total), origin_shift, dest_shift])
             sink.addFeature(out_feat)
-            feedback.setProgress(100 * (i + 1) / max(len(dests), 1))
+            feedback.setProgress(100 * (k + 1) / len(targets))
 
         return {self.OUTPUT: dest_id}
 

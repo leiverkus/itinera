@@ -11,7 +11,7 @@ in which each cell lies on the least-cost path:
   unmodelled local impassability.
 
 Both are pure numpy/scipy and reuse the deterministic core (`build_conductance`,
-`least_cost_path`), so there is no duplicated path logic.
+`least_cost_paths`), so there is no duplicated path logic.
 
 DEM-error model: the error field is a spatially-autocorrelated Gaussian random
 field. The default is a **variogram** model (exponential / spherical / gaussian,
@@ -34,7 +34,7 @@ from scipy.ndimage import gaussian_filter
 from scipy.sparse import csr_matrix
 
 from .conductance import build_conductance
-from .lcp import least_cost_path
+from .lcp import least_cost_paths
 
 _EPS = 1e-12
 _VARIOGRAM_MODELS = ("exponential", "spherical", "gaussian")
@@ -375,8 +375,8 @@ def stochastic_lcp(dem, cellsize, cost_fn, origin, destinations, n_iter, rng,
             matrix = add_global_stochasticity(matrix, drop_fraction, rng)
 
         on_path = np.zeros(n_cells, dtype=bool)
-        for pos, dest in enumerate(destinations):
-            nodes, cost = least_cost_path(matrix, origin, dest)
+        for pos, (nodes, cost) in enumerate(
+                least_cost_paths(matrix, origin, destinations)):
             on_path[nodes] = True
             if path_callback is not None:
                 path_callback(k, pos, nodes, cost, idx)

@@ -5,7 +5,7 @@ import numpy as np
 
 from core import cost_functions as cf
 from core.conductance import build_conductance, rowcol_to_node
-from core.lcp import accumulated_cost, least_cost_path
+from core.lcp import accumulated_cost, least_cost_path, least_cost_paths
 
 
 def test_path_connects_origin_and_destination(slope_dem, cellsize):
@@ -43,3 +43,16 @@ def test_unreachable_destination_returns_no_path(slope_dem, cellsize):
     path, cost = least_cost_path(m, rows * cols - 1, dest)
     assert path == []
     assert not np.isfinite(cost)
+
+
+def test_shared_run_gives_the_single_paths(cellsize):
+    """One Dijkstra run for all destinations: same paths, same order."""
+    dem = np.random.default_rng(3).random((12, 12)) * 20.0
+    dem[5, :5] = dem[5:, 4] = np.nan                 # cut off one corner
+    m, rows, cols = build_conductance(dem, cellsize, cf.tobler)
+    origin, dests = 7, [140, 7, 131, 120, 140]       # incl. origin, unreachable
+    found = least_cost_paths(m, origin, dests)
+    assert found == [least_cost_path(m, origin, d) for d in dests]
+    assert found[1] == ([origin], 0.0)
+    assert found[3] == ([], np.inf)
+    assert least_cost_paths(m, origin, []) == []

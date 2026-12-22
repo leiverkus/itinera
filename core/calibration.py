@@ -47,7 +47,7 @@ import numpy as np
 from . import cost_functions as cf
 from .conductance import build_conductance
 from .dem_variants import _variant_legs, first_shares, spread
-from .lcp import least_cost_path
+from .lcp import least_cost_paths
 from .multicriteria import composite_friction
 from .validation import leg_metrics, summarise
 
@@ -169,16 +169,22 @@ def evaluate_legs(matrix, legs, n_cols, gt, buffer_distance):
     ``legs`` is a list of dicts with ``start`` / ``end`` node indices and
     ``ref`` (Nx2 reference coordinates in the DEM's CRS). Returns one entry per
     leg: ``{"nodes", "cost", "xy", "metrics"}``, or ``None`` where no path
-    exists.
+    exists. Legs with the same start share one Dijkstra run.
     """
     out = [None] * len(legs)
+    by_start = {}
     for i, leg in enumerate(legs):
-        nodes, cost = least_cost_path(matrix, leg["start"], leg["end"])
-        if not nodes:
-            continue
-        xy = nodes_to_xy(nodes, n_cols, gt)
-        out[i] = {"nodes": nodes, "cost": float(cost), "xy": xy,
-                  "metrics": leg_metrics(xy, leg["ref"], buffer_distance)}
+        by_start.setdefault(leg["start"], []).append(i)
+    for start, members in by_start.items():
+        found = least_cost_paths(matrix, start,
+                                 [legs[i]["end"] for i in members])
+        for i, (nodes, cost) in zip(members, found):
+            if not nodes:
+                continue
+            xy = nodes_to_xy(nodes, n_cols, gt)
+            out[i] = {"nodes": nodes, "cost": float(cost), "xy": xy,
+                      "metrics": leg_metrics(xy, legs[i]["ref"],
+                                             buffer_distance)}
     return out
 
 
