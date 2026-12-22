@@ -47,7 +47,7 @@ seconds, others energy or a relative cost. Turn node indices back into
   `llobera_sluckin`, `irmischer_clarke`, `minetti`, `pandolf`, `wheeled`,
   `pack_animal`, `herzog_vehicle` (Herzog 2014, symmetric) — each
   `(slope, distance, **params) -> cost`. `pandolf` reads
-  `mass` / `load` / `terrain`; `wheeled` / `pack_animal` are **experimental
+  `mass` (at least 25 kg) / `load` / `terrain`; `wheeled` / `pack_animal` are **experimental
   heuristics** — anisotropic critical-slope presets with illustrative default
   thresholds, not calibrated published functions. Plus your own:
   `parse_cost_formula` (formula in `s` and `d`, never run as code) and
