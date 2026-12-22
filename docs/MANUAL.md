@@ -69,7 +69,7 @@ Literature for every method is in [REFERENCES.md](REFERENCES.md) /
   | Llobera & Sluckin | Llobera & Sluckin 2007 (Eq. 16) | metabolic energy | uphill costlier; minimum on gentle downhill (~−0.175) |
   | Irmischer & Clarke | Irmischer & Clarke 2018 | travel time | GPS-calibrated; uphill costlier |
   | Minetti | Minetti et al. 2002 | metabolic energy | uphill costlier; minimum on gentle downhill |
-  | Pandolf | Pandolf 1977 + Santee 2001 | metabolic energy | load-aware; **descent** costlier on steep grades |
+  | Pandolf | Pandolf 1977 + Santee 2001 | metabolic energy | load-aware; uphill costlier; minimum on a descent of about −10 % |
   | Wheeled (cart) | *experimental heuristic* (concept: Herzog 2013; Verhagen 2019) | critical slope | uphill costlier; 8 % up / 15 % down (illustrative defaults) — **direction-dependent** |
   | Pack animal | *experimental heuristic* (no validated function exists) | critical slope | uphill costlier; ~25 % critical up (illustrative default) |
   | Herzog vehicle | Herzog 2014 (sect. 5.1.4) | critical slope | **symmetric** by design: `1 + (abs(s)/š)²`, š = 8 % default (range 8–15 %) |
@@ -408,7 +408,8 @@ run from the Toolbox, the graphical modeller, the Python console, or
   the surface is anisotropic — and accumulates traversal frequency.
 - **Inputs**: DEM; input points; cost function; neighbourhood; optional barrier.
 - **Output**: traversal-frequency raster — high values mark terrain-driven
-  corridors. Cost scales with the **square** of the point count; start small.
+  corridors. Runtime grows with the number of points (one search per point),
+  the optional path layer with its square: n points give n(n−1) lines.
 - **Points in impassable cells**: skipped with a warning (they never produced
   a path), or optionally moved to the nearest passable cell (logged), as in
   *Least-cost path*. `from_id` / `to_id` in the optional path layer keep each
@@ -558,7 +559,8 @@ run from the Toolbox, the graphical modeller, the Python console, or
   set field, cost function and its fixed parameters, neighbourhood, fixed
   multiplier, moving leg ends, buffer), plus:
   - **Value marking training legs** (default `training`, not case-sensitive);
-    all other legs are validation legs. Without a set field every leg trains
+    all other legs are validation legs, except that legs with an empty set field
+    are left out with a warning. Without a set field every leg trains
     and nothing validates — the log warns.
   - **Road field** (optional): legs with the same value, e.g. the road's name,
     count as one observation in the comparison of the candidates (see *Can the
@@ -726,8 +728,8 @@ clip to the study area.
 - To stay in memory: **clip** to the study area, or **Resample DEM (block mean)**
   (factor 2 ≈ ¼ the cells, factor 3 ≈ ⅑). 16-neighbour roughly doubles memory
   vs 8.
-- FETE is O(points²) and the stochastic tool is O(iterations); start small and
-  scale up.
+- FETE runs one search per point, the stochastic tool one per iteration (however
+  many destinations); start small and scale up.
 - *Calibrate cost model* builds one matrix per candidate and runs every leg on
   it, so its runtime grows with candidates × legs × DEM size; repeated over
   several DEMs it grows again with their number (main DEM + variants). On a
@@ -758,6 +760,7 @@ clip to the study area.
 | Calibration: "No validation legs" | Without a set field (or with no leg outside the training value) every leg trains. Hold back some legs to test the result. |
 | "Choose either stochastic DEM realisations or alternative DEMs" | Set the number of realisations to 0 or clear the alternative DEMs. |
 | "Stochastic DEM realisations need a DEM vertical RMSE > 0" | Set the RMSE of the realisations. |
+| "… several parts that do not join end to start" | A multipart line has gaps, or its parts are in the wrong order or direction. Merge them (*Merge lines*) or split the feature (*Multipart to singleparts*). Up to v0.19.1 only the first part was used, without notice. |
 | "Leg(s) … cannot be used on every DEM" | These legs fall outside, or on NoData of, one of the alternative DEMs; they are left out of the whole run. |
 | "The best candidate is first … in only …% of the DEM variants" | The ranking depends on the elevation model; read the candidates near the top as equally good. |
 | "The simulated error raises the mean slope by …" | The RMSE is high or the range short for this DEM; check both against its stated accuracy. |

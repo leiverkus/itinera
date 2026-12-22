@@ -7,7 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **FETE, stochastic paths, batch validation, calibration and *Least-cost path*
+  run one search per starting point** instead of one per path. FETE with 20 points
+  on 500 × 500 cells takes 0.6 s instead of 11 s. Results are the same. New in the
+  library: `least_cost_paths`.
+
 ### Fixed
+
+- **Pandolf: descents were far too expensive. Results change; please repeat runs
+  with this cost function.** The downhill correction (Santee et al. 2001) took the
+  grade without its sign and used a misprint of the original (`25 − V²` instead of
+  `25·V²`, see Looney et al. 2018), so even a gentle descent cost more than flat
+  ground. Now the minimum lies on a descent of about 10 %, as with Minetti. Flat
+  ground and climbs are unchanged.
+- **Multipart lines** were cut to their first part without notice in the
+  validation tools and in *Calibrate cost model*, which gave wrong metrics and leg
+  ends. The parts are now joined; if they do not join end to start, the leg is
+  skipped with a warning, and *PDI* and *Buffer validation* stop with an error. New
+  in the library: `join_line_parts`.
+- **Calibration**: legs with an empty set field counted as validation legs. They are
+  now left out with a warning. In batch validation such legs were listed as "NULL".
 
 - **Calibration log** named a 90 % interval even where the best candidate was separated
   from the others only because these leave legs without a path, for which no interval is
