@@ -89,7 +89,7 @@ itinera/
 │   ├── expression.py         # safe parser for user formulas (no eval)
 │   ├── slope_table.py        # empirical slope-cost tables
 │   ├── conductance.py        # DEM / friction -> sparse asymmetric cost matrix
-│   ├── lcp.py                # dijkstra: accumulated_cost, least_cost_path
+│   ├── lcp.py                # dijkstra: accumulated_cost, least_cost_path(s)
 │   ├── corridor.py           # LCC = sum of two accumulations (one reversed)
 │   ├── fete.py               # all-pairs LCP traversal frequency
 │   ├── stochastic.py         # DEM error fields, stochastic LCP
@@ -191,9 +191,8 @@ asymmetric (slope) and symmetric (friction-only), edge/path costs are finite
 and positive, the corridor's transpose contract holds (its minimum == the LCP
 cost), NoData cells are isolated, and each cost function is directional. Note
 that at a slope of ±0.3 the climb is the costlier direction for every
-directional function **except** `pandolf` (its braking correction makes a steep
-descent dearer). `llobera_sluckin` and `minetti` have their minimum on a gentle
-downhill, not on flat ground — see `tests/test_cost_functions.py`.
+directional function. `llobera_sluckin`, `minetti` and `pandolf` have their
+minimum on a gentle downhill, not on flat ground — see `tests/test_cost_functions.py`.
 
 When adding a `core/` feature, add matching tests asserting these invariants.
 Do **not** `import qgis` in tests — it won't resolve outside QGIS. CI runs the
@@ -302,6 +301,8 @@ post-roadmap directions in the README.
   accumulated surface in one call — used for FETE/LCC seeding. With
   `return_predecessors=True` (and `min_only=False`) you get the predecessor
   array for path traceback. Don't mix the two modes up.
+- Paths from one origin to several destinations go through `least_cost_paths`
+  (one Dijkstra run), not through repeated `least_cost_path` calls.
 - The corridor's second surface must run on the **transposed** matrix, or the
   anisotropic cost "into" the destination is wrong. This is subtle and easy to
   regress — guard it if you refactor.

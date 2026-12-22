@@ -76,6 +76,17 @@ def test_expand_grid_cap():
         expand_grid(spec)
 
 
+def test_pandolf_mass_is_checked_before_the_search():
+    dem = _hills()
+    legs = _legs_from(build_conductance(dem, 10.0, cf.tobler)[0])
+    calls = []
+    grid = expand_grid({"cost_fn": ["tobler", "pandolf"], "mass": [70.0, 10.0]})
+    with pytest.raises(CalibrationError, match="mass=10.*at least 25 kg"):
+        calibrate(dem, GT, "tobler", legs, grid, progress=calls.append)
+    assert calls == []
+    assert calibrate(dem, GT, "tobler", legs, [{"mass": 10.0}])
+
+
 def test_recovers_critical_slope():
     dem = _hills()
     true = build_conductance(dem, 10.0, cf.herzog_vehicle,
@@ -160,6 +171,17 @@ def test_evaluate_legs_matches_lcp():
         assert r["metrics"]["nda_m"] == pytest.approx(0.0, abs=1e-9)
         assert r["cost"] == pytest.approx(
             least_cost_path(m, leg["start"], leg["end"])[1])
+
+
+def test_legs_sharing_a_start_keep_their_order():
+    m = build_conductance(_hills(), 10.0, cf.tobler)[0]
+    ref = np.array([[500000.0, 4500000.0], [500300.0, 4499700.0]])
+    legs = [{"start": s, "end": e, "ref": ref}
+            for s, e in ((0, 899), (29, 870), (0, 450), (29, 0))]
+    out = evaluate_legs(m, legs, N, GT, 10.0)
+    for leg, r in zip(legs, out):
+        assert (r["nodes"], r["cost"]) == least_cost_path(
+            m, leg["start"], leg["end"])
 
 
 def test_mean_breaks_median_ties():

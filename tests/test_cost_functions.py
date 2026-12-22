@@ -12,18 +12,6 @@ DIST = 10.0
 ALL_FUNCS = [(k, f) for k, f in cf.COST_FUNCTIONS.items()
              if k not in cf.NEEDS_USER_INPUT]
 
-# Functions where uphill must cost more than the mirrored downhill. One model is
-# intentionally excluded because it makes *downhill* the costlier direction at
-# moderate gradients:
-#   * Pandolf — the Santee/Yokota eccentric-braking correction, which at +-0.3
-#               makes a steep descent dearer than the climb.
-# (Llobera & Sluckin bottoms out on a *gentle* downhill ~-0.175, but by +-0.3 its
-# signed linear term makes the climb the dearer direction — so it belongs here;
-# its downhill optimum is pinned separately in test_llobera_sluckin_downhill_optimum.)
-UPHILL_COSTLIER = {"tobler", "tobler_offpath", "herzog", "naismith",
-                   "irmischer_clarke", "minetti", "llobera_sluckin",
-                   "wheeled", "pack_animal"}
-
 
 def test_registry_is_aligned():
     """COST_FUNCTIONS, labels and keys must stay positionally aligned."""
@@ -70,10 +58,7 @@ def test_symmetric_functions_are_symmetric(key, fn):
 def test_uphill_vs_downhill(key, fn):
     up = float(fn(np.array([0.3]), DIST)[0])
     down = float(fn(np.array([-0.3]), DIST)[0])
-    if key in UPHILL_COSTLIER:
-        assert up > down, key
-    else:  # pandolf: the Santee/Yokota correction makes steep descent dearer
-        assert up < down, key
+    assert up > down, key
 
 
 @pytest.mark.parametrize("key,fn", ALL_FUNCS)
@@ -134,6 +119,81 @@ def test_pandolf_monotonic_in_load():
     light = cf.pandolf(slopes, DIST, load=0.0)
     heavy = cf.pandolf(slopes, DIST, load=30.0)
     assert np.all(heavy > light)
+
+
+def test_pandolf_downhill_reference_values():
+    """Looney et al. (2018, Table I), computed by hand for W = 70, V = 1.34:
+    signed grade and 25 V^2 (not 25 - V^2), in watts."""
+    v = 1.34
+    level = 1.5 * 70 + 70 * 1.5 * v ** 2
+    for grade in (-5.0, -10.0, -20.0):
+        expected = (level + 70 * 0.35 * v * grade
+                    - (grade * 70 * v / 3.5 - (grade + 6.0) ** 2
+                       + 25.0 * v ** 2))
+        watts = cf.pandolf(np.array([grade / 100.0]), 1.0, velocity=v)[0] * v
+        assert watts == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("load", [0.0, 9.1, 18.1])
+def test_pandolf_downhill_agrees_with_santee_2001(load):
+    """Independent check of the sign of the grade: the treadmill model of Santee
+    et al. (2001, pp. 563-564, Eq. 2, 6 and 7), over the grades, loads and speed
+    it was measured at. Compared relative to flat
+    ground, since the two models differ slightly in the level cost. The largest
+    gap is 0.057 (18.1 kg, -12 %); with |grade| it was 0.3 at -2 % and growing."""
+    v, mass = 1.34, 70.0
+    grade = np.array([0.0, -0.02, -0.04, -0.08, -0.10, -0.12])
+    total = mass + load
+    level = 3.28 * total + 71.1
+    angle = np.arctan(grade)
+    climb = v * np.sin(angle)                    # m/s, negative downhill
+    alpha = np.degrees(np.abs(angle))
+    santee = level + 2.4 * total * 9.8 * climb * 0.3 ** (alpha / 7.65)
+    ours = cf.pandolf(grade, DIST, mass=mass, load=load, velocity=v)
+    assert ours / ours[0] == pytest.approx(santee / santee[0], abs=0.06)
+
+
+@pytest.mark.parametrize("load", [0.0, 30.0])
+def test_pandolf_gentle_descent_is_cheaper_than_flat(load):
+    """Regression: |grade| in the correction made every descent dearer than
+    flat ground. The minimum lies on a moderate descent, and braking makes
+    steep ones dear again."""
+    s = np.linspace(-0.5, 0.0, 501)
+    cost = cf.pandolf(s, DIST, load=load)
+    assert -0.15 < s[np.argmin(cost)] < -0.05
+    flat = cost[-1]
+    assert np.all(cost[(s >= -0.10) & (s <= -0.02)] < flat)
+    assert cost[0] > flat
+
+
+def test_pandolf_rejects_too_light_bodies():
+    """Regression: at 10 kg a descent of 8 % came out negative and was raised to
+    almost zero, so it was free."""
+    for mass in (10.0, 0.0, -70.0, cf.PANDOLF_MIN_MASS - 0.1, float("nan")):
+        with pytest.raises(ValueError, match="at least 25 kg"):
+            cf.pandolf(np.array([-0.08]), DIST, mass=mass)
+
+
+@pytest.mark.parametrize("mass", [cf.PANDOLF_MIN_MASS, 40.0, 70.0, 120.0])
+def test_pandolf_walking_never_costs_less_than_standing(mass):
+    """At Tobler's speed this holds for every accepted mass, whatever the load
+    and terrain, so no edge is nearly free."""
+    s = np.linspace(-1.0, 1.0, 2001)
+    time = cf.tobler(s, DIST)
+    for load in (0.0, 5.0, 15.0, 40.0, 100.0):
+        standing = 1.5 * mass + 2 * (mass + load) * (load / mass) ** 2
+        for terrain in (0.1, 1.0, 2.1, 5.0):
+            cost = cf.pandolf(s, DIST, mass=mass, load=load, terrain=terrain)
+            assert np.all(cost >= 0.999 * standing * time)
+
+
+def test_pandolf_rejects_implausible_rates():
+    """A fixed speed or an extreme terrain factor can do the same as a low
+    mass; NoData slopes must not trigger the check."""
+    s = np.array([-0.06, np.nan])
+    assert np.isfinite(cf.pandolf(s, DIST, velocity=0.1)[0])
+    with pytest.raises(ValueError, match="standing still"):
+        cf.pandolf(s, DIST, velocity=0.1, terrain=50.0)
 
 
 def test_pandolf_params_flow_through():

@@ -9,53 +9,57 @@ the DEM".
 
 from qgis.core import (
     QgsCoordinateTransform, QgsFeatureRequest, QgsProcessingParameterBoolean,
-    QgsProcessingParameterNumber,
+    QgsPointXY, QgsProcessingParameterNumber,
 )
 import numpy as np
 
 from ..core.snap import passable_nodes, snap_to_passable
+from ..core.validation import join_line_parts
 
 SNAP = "SNAP"
 MAX_SNAP = "MAX_SNAP"
 
 
-def feature_line_coords(feature, xform=None):
-    """(x, y) vertices of a line feature as an Nx2 array, or None.
+class DisjointLineError(ValueError):
+    """A multipart line whose parts do not join end to start."""
 
-    Multipart geometries contribute their first part. Coordinates are
+    def __init__(self):
+        super().__init__(
+            "the line has several parts that do not join end to start. Merge "
+            "them into one line, or split them into separate features")
+
+
+def feature_line_coords(feature, xform=None):
+    """(x, y) vertices of a line feature as an Nx2 array, or None without a line.
+
+    The parts of a multipart line are joined where each starts at the end of the
+    one before; otherwise :class:`DisjointLineError` is raised. Coordinates are
     transformed via ``xform`` when given.
     """
     geom = feature.geometry()
     if geom is None or geom.isEmpty():
         return None
-    if geom.isMultipart():
-        parts = geom.asMultiPolyline()
-        line = parts[0] if parts else []
-    else:
-        line = geom.asPolyline()
-    if len(line) < 2:
+    parts = (geom.asMultiPolyline() if geom.isMultipart()
+             else [geom.asPolyline()])
+    coords = join_line_parts([[(p.x(), p.y()) for p in part]
+                              for part in parts])
+    if coords is None:
+        raise DisjointLineError()
+    if len(coords) < 2:
         return None
     if xform is not None:
-        line = [xform.transform(p) for p in line]
-    return np.array([[p.x(), p.y()] for p in line], dtype=float)
+        points = [xform.transform(QgsPointXY(x, y)) for x, y in coords]
+        coords = np.array([[p.x(), p.y()] for p in points], dtype=float)
+    return coords
 
 
 def first_line_coords(source, xform=None):
-    """Return the first line of a vector source as an Nx2 (x, y) array.
-
-    Multipart geometries contribute their first part. Coordinates are
-    transformed via ``xform`` when given. Returns None if the source has no
-    feature with a line geometry.
-    """
+    """Vertices of the first feature of a vector source that has a line, as
+    :func:`feature_line_coords` returns them, or None if there is none."""
     for feat in source.getFeatures(QgsFeatureRequest()):
-        geom = feat.geometry()
-        if geom.isMultipart():
-            line = geom.asMultiPolyline()[0]
-        else:
-            line = geom.asPolyline()
-        if xform is not None:
-            line = [xform.transform(p) for p in line]
-        return np.array([[p.x(), p.y()] for p in line], dtype=float)
+        coords = feature_line_coords(feat, xform)
+        if coords is not None:
+            return coords
     return None
 
 

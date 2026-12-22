@@ -141,7 +141,7 @@ anisotropy. Paths are solved with `scipy.sparse.csgraph.dijkstra`.
 Cost functions included (eleven, plus a user formula and a slope-cost
 table): Tobler (on/off-path), Herzog, Naismith, Llobera & Sluckin, **Irmischer & Clarke** (GPS-calibrated speed), **Minetti**
 (cost of transport), **Pandolf** (load-aware metabolic rate with the
-Santee/Yokota downhill correction), and the movement-mode presets **Wheeled**
+Santee downhill correction), and the movement-mode presets **Wheeled**
 (cart) and **Pack animal** — **experimental Itinera heuristics** (anisotropic
 critical-slope functions with illustrative default thresholds; the critical-slope
 *concept* is from Herzog 2013 / Verhagen 2019, but Herzog's vehicle function is
@@ -224,7 +224,7 @@ and the corridor's transpose contract holds. CI runs the same suite
   pass; diagonal steps still slip between two blocked cells touching at a corner.
 - PDI and normalized deviation area from versions up to v0.16.1 are too low where
   the path crosses its reference; do not compare them with newer values.
-- FETE on many points is expensive; start small.
+- FETE runs one search per point; with many points on a large DEM, start small.
 - DEMs must be in a projected CRS in metres: a geographic CRS stops with an
   error, and degree-like cell sizes or implausible elevations are flagged.
 - With anisotropic cost functions the path A→B can differ from B→A; use

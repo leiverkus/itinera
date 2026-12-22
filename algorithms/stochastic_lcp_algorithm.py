@@ -187,22 +187,29 @@ class StochasticLcpAlgorithm(QgsProcessingAlgorithm):
                 raise ValueError(
                     "Provide one weight per selected cost function (%d)."
                     % len(cost_fns))
+            if min(cost_weights) < 0 or max(cost_weights) <= 0:
+                raise ValueError("Cost-function weights must not be negative, "
+                                 "and at least one must be above 0.")
+        # Positions of the functions that can be drawn; weight 0 never is.
+        drawn = [k for k in range(len(cost_fns))
+                 if cost_weights is None or cost_weights[k] > 0]
 
         raw_seed = parameters.get(self.SEED)
         seed = None if raw_seed is None else self.parameterAsInt(
             parameters, self.SEED, context)
 
-        if len(fn_idxs) > 1:
+        if len(drawn) > 1:
             feedback.pushWarning(
                 "%d cost functions selected (%s): each iteration samples one "
                 "of them%s, so the corridor mixes these models. If you meant "
                 "a single function, deselect the others (the default, "
                 "Tobler, stays selected unless you untick it)."
-                % (len(fn_idxs),
-                   ", ".join(cf.COST_FUNCTION_LABELS[i] for i in fn_idxs),
+                % (len(drawn),
+                   ", ".join(cf.COST_FUNCTION_LABELS[fn_idxs[k]]
+                             for k in drawn),
                    " by the given weights" if raw_weights else " uniformly"))
 
-        if (rmse <= 0 and drop <= 0 and len(cost_fns) == 1
+        if (rmse <= 0 and drop <= 0 and len(drawn) == 1
                 and param_jitter <= 0):
             feedback.pushWarning(
                 "No stochasticity set (RMSE, edge-drop, parameter jitter are 0 "
@@ -210,7 +217,7 @@ class StochasticLcpAlgorithm(QgsProcessingAlgorithm):
                 "least-cost path (probability 1 on it).")
 
         grid = load_metric_grid(dem_layer, feedback.pushWarning)
-        cost_fn = cost_fns[0]
+        cost_fn = cost_fns[drawn[0]]
         cost_params = read_cost_params(self, parameters, context)
         multiplier = load_aligned_raster(
             self.parameterAsRasterLayer(parameters, self.MULTIPLIER, context),

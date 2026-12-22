@@ -21,6 +21,9 @@ _EPS = 1e-9
 # Steepest gradient measured by Minetti et al. (2002), up- and downhill.
 _MINETTI_MAX_GRADIENT = 0.45
 
+# Lightest body mass (kg) the Pandolf function accepts, see check_pandolf_mass.
+PANDOLF_MIN_MASS = 25.0
+
 
 def tobler(slope, distance, **_):
     """Tobler's Hiking Function (1993).
@@ -140,27 +143,64 @@ def minetti(slope, distance, **_):
     return c * distance
 
 
+def check_pandolf_mass(mass):
+    """Raise ``ValueError`` if ``mass`` (kg) is too low for :func:`pandolf`.
+
+    The downhill correction contains 25 V^2, which does not depend on body mass.
+    For light bodies it outweighs everything else, and the rate turns negative on
+    descents (below about 20 kg at Tobler's speed). From 25 kg on, walking never
+    costs less than standing still at that speed, for any load and terrain. This
+    is a numerical limit, not a claim that the model was measured on such bodies.
+    """
+    if not float(mass) >= PANDOLF_MIN_MASS:
+        raise ValueError(
+            "Pandolf needs a body mass of at least %g kg (got %g kg): below that "
+            "its downhill correction makes descents almost free."
+            % (PANDOLF_MIN_MASS, float(mass)))
+
+
 def pandolf(slope, distance, *, mass=70.0, load=0.0, terrain=1.0,
             velocity=None, **_):
-    """Pandolf et al. (1977) metabolic rate, with the Santee/Yokota downhill
-    correction, as an energy cost.
+    """Pandolf et al. (1977) metabolic rate, with the downhill correction of
+    Santee et al. (2003), as an energy cost.
 
     Metabolic rate (Watts):
 
         M = 1.5 W + 2.0 (W+L)(L/W)^2 + N (W+L)(1.5 V^2 + 0.35 V G)
 
     with W = body mass (kg), L = carried load (kg), N = terrain factor,
-    V = walking velocity (m/s) and G = |slope| * 100 (grade %). For *downhill*
-    travel (signed grade < 0) the Santee et al. (2001) / Yokota et al. (2004)
-    correction is subtracted to model the (eccentric) cost of descent:
+    V = walking velocity (m/s) and G = slope * 100, the **signed** grade in %
+    (negative downhill). For G < 0 the correction of Santee et al. (2003) is
+    subtracted, because Pandolf alone makes descents far too cheap:
 
-        M_dh = M - N [ G(W+L)V/3.5 - (W+L)(G+6)^2/W + (25 - V^2) ]
+        M_dh = M - N [ G(W+L)V/3.5 - (W+L)(G+6)^2/W + 25 V^2 ]
+
+    This is the form printed by Looney et al. (2018, Table I; Santee is a
+    co-author). They take it from a USARIEM technical note (Santee, Blanchard et
+    al. 2003, DTIC ADA415788) and note that it has ``25 - V^2`` by mistake; the
+    note itself was not consulted. That G is signed follows from their condition
+    "when G < 0". The earlier model of Santee et al. (2001, p. 564, Eq. 6-7) has
+    another form, W_level + 2.4 m g h 0.3^(alpha/7.65), but gives nearly the
+    same cost relative to flat ground down to -12 %, the steepest descent they
+    measured (see ``tests/test_cost_functions.py``). Beyond that the correction
+    used here rises much faster (at -18 % and no load 0.97 of the flat cost
+    against 0.74), so treat steep descents as extrapolated. Gentle descents come
+    out cheaper than flat ground, with the minimum near -10 % (measured: -8 %,
+    with little difference between -6 and -12 %).
+
+    Up to v0.19.1 the grade was taken as |slope| and the misprint was used, so
+    every descent cost more than flat ground.
 
     Edge cost is energy = M * (distance / V) in joules. When ``velocity`` is
     None, V is derived per-edge from the Tobler on-path speed at the signed
     slope, which keeps the function anisotropic. ``mass``, ``load``,
     ``terrain`` and ``velocity`` are threaded from the GUI via ``cost_params``.
+
+    Raises ``ValueError`` below :data:`PANDOLF_MIN_MASS` and wherever the
+    metabolic rate falls below half of that for standing still. Such a result is
+    outside the model's range, and near-zero costs would attract every path.
     """
+    check_pandolf_mass(mass)
     W = float(mass)
     L = float(load)
     N = float(terrain)
@@ -174,14 +214,19 @@ def pandolf(slope, distance, *, mass=70.0, load=0.0, terrain=1.0,
     V = np.clip(V, _EPS, None)
 
     g = slope * 100.0                            # signed grade (%)
-    a = np.abs(g)                                # grade magnitude
-    base = 1.5 * W + 2.0 * (W + L) * (L / W) ** 2 \
-        + N * (W + L) * (1.5 * V**2 + 0.35 * V * a)
-    correction = N * (a * (W + L) * V / 3.5
-                      - (W + L) * (a + 6.0) ** 2 / W
-                      + (25.0 - V**2))
+    standing = 1.5 * W + 2.0 * (W + L) * (L / W) ** 2
+    base = standing + N * (W + L) * (1.5 * V**2 + 0.35 * V * g)
+    correction = N * (g * (W + L) * V / 3.5
+                      - (W + L) * (g + 6.0) ** 2 / W
+                      + 25.0 * V**2)
     metabolic = np.where(g >= 0.0, base, base - correction)
-    metabolic = np.clip(metabolic, _EPS, None)
+    if np.any(metabolic < 0.5 * standing):
+        raise ValueError(
+            "Pandolf: with body mass %g kg, load %g kg, terrain factor %g and "
+            "%s, some descents would cost less than half of standing still. "
+            "These values are outside the model's range." % (
+                W, L, N, "Tobler's speed" if velocity is None
+                else "a speed of %g m/s" % float(velocity)))
     return metabolic * (distance / V)
 
 

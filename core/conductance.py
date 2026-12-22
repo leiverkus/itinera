@@ -129,6 +129,7 @@ def build_conductance(dem, cellsize, cost_fn, neighbours=8, nodata_mask=None,
     for a_idx, b_idx, sl_a, sl_b, dist, open_ in _edge_blocks(
             rows, cols, cellsize, neighbours, blocked):
         slope = (dem[sl_b] - dem[sl_a]) / dist   # directional slope A -> B
+        slope[~open_] = np.nan       # cost_fn must not judge dropped edges
         cost = cost_fn(slope, dist, **cost_kwargs)
 
         if multiplier is not None:
@@ -209,6 +210,7 @@ def build_conductance_friction(friction, cellsize, neighbours=8,
             cost = fric * dist
         else:
             slope = (dem[sl_b] - dem[sl_a]) / dist
+            slope[~open_] = np.nan   # cost_fn must not judge dropped edges
             cost = fric * cost_fn(slope, dist, **cost_kwargs)
 
         valid = open_ & np.isfinite(cost)

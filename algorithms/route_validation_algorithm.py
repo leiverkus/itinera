@@ -64,6 +64,11 @@ _VARIANT_FIELDS = ["nda_dem_mean", "nda_dem_med", "nda_dem_p05",
                    "nda_dem_p95"]
 
 
+def _set_label(name, names):
+    """Log label of a set; ``names`` are all sets (one "" = no set field)."""
+    return name or ("no set value" if len(names) > 1 else "all legs")
+
+
 class RouteValidationAlgorithm(QgsProcessingAlgorithm):
     DEM = "DEM"
     LEGS = "LEGS"
@@ -254,7 +259,7 @@ class RouteValidationAlgorithm(QgsProcessingAlgorithm):
                           "mean [5th–95th percentile] over the variants —"
                           % len(runs))
         sets = sorted({leg["set_name"] for leg in legs})
-        groups = [(name or "all legs", {name}) for name in sets]
+        groups = [(_set_label(name, sets), {name}) for name in sets]
         if len(sets) > 1:
             groups.append(("all legs", set(sets)))
         for label, names in groups:
@@ -273,11 +278,12 @@ class RouteValidationAlgorithm(QgsProcessingAlgorithm):
 
     @staticmethod
     def _log_summary(by_set, feedback):
-        groups = sorted(by_set.items())
+        groups = [(_set_label(name, by_set), ms)
+                  for name, ms in sorted(by_set.items())]
         if len(groups) > 1:
             groups.append(("all legs", [m for ms in by_set.values() for m in ms]))
         for name, ms in groups:
-            feedback.pushInfo("— %s (%d legs) —" % (name or "all legs", len(ms)))
+            feedback.pushInfo("— %s (%d legs) —" % (name, len(ms)))
             for key, label in _SUMMARY:
                 s = summarise([m[key] for m in ms])
                 feedback.pushInfo("  %s: median %.3f (Q1 %.3f, Q3 %.3f)"

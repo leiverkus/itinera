@@ -20,7 +20,7 @@ from .conductance import (
     build_conductance, build_conductance_friction,
     rowcol_to_node, node_to_rowcol,
 )
-from .lcp import accumulated_cost, least_cost_path
+from .lcp import accumulated_cost, least_cost_path, least_cost_paths
 from .corridor import corridor, corridor_band
 from .fete import fete
 from .accessibility import accessibility
@@ -28,7 +28,7 @@ from .rsp import rsp_passages, RspNumericalError
 from .circuit import current_density, restoration_score
 from .multicriteria import composite_friction, describe_layer
 from .validation import (
-    pdi, buffer_overlap, mean_pairwise_overlap, path_length,
+    pdi, buffer_overlap, mean_pairwise_overlap, path_length, join_line_parts,
     normalized_deviation_area, max_deviation, leg_metrics, summarise,
 )
 from .stochastic import (
@@ -68,7 +68,7 @@ __all__ = [
     "build_conductance", "build_conductance_friction",
     "rowcol_to_node", "node_to_rowcol",
     # paths
-    "accumulated_cost", "least_cost_path",
+    "accumulated_cost", "least_cost_path", "least_cost_paths",
     "corridor", "corridor_band",
     "fete",
     # accessibility
@@ -81,6 +81,7 @@ __all__ = [
     "composite_friction", "describe_layer",
     # validation
     "pdi", "buffer_overlap", "mean_pairwise_overlap", "path_length",
+    "join_line_parts",
     "normalized_deviation_area", "max_deviation", "leg_metrics", "summarise",
     # stochastic
     "stochastic_lcp", "add_dem_error", "add_global_stochasticity",

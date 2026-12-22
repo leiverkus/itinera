@@ -11,7 +11,7 @@ in which each cell lies on the least-cost path:
   unmodelled local impassability.
 
 Both are pure numpy/scipy and reuse the deterministic core (`build_conductance`,
-`least_cost_path`), so there is no duplicated path logic.
+`least_cost_paths`), so there is no duplicated path logic.
 
 DEM-error model: the error field is a spatially-autocorrelated Gaussian random
 field. The default is a **variogram** model (exponential / spherical / gaussian,
@@ -34,7 +34,8 @@ from scipy.ndimage import gaussian_filter
 from scipy.sparse import csr_matrix
 
 from .conductance import build_conductance
-from .lcp import least_cost_path
+from .cost_functions import PANDOLF_MIN_MASS, pandolf
+from .lcp import least_cost_paths
 
 _EPS = 1e-12
 _VARIOGRAM_MODELS = ("exponential", "spherical", "gaussian")
@@ -342,13 +343,26 @@ def stochastic_lcp(dem, cellsize, cost_fn, origin, destinations, n_iter, rng,
                 "cost_weights must be finite, non-negative, one per cost "
                 "function, with a positive sum")
         weights = weights / weights.sum()
+    # A function with weight 0 is never drawn, so it must not stop the run.
+    used = [weights is None or weights[i] > 0 for i in range(n_fns)]
+
+    if (param_jitter > 0 and "mass" in (cost_params or {})
+            and any(u and fn is pandolf for u, fn in zip(used, fns))):
+        # Otherwise a run would fail at the first unlucky draw.
+        lightest = cost_params["mass"] * (1.0 - param_jitter)
+        if lightest < PANDOLF_MIN_MASS:
+            raise ValueError(
+                "with a parameter jitter of %g the body mass can fall to %g kg, "
+                "but Pandolf needs at least %g kg. Use a smaller jitter."
+                % (param_jitter, lightest, PANDOLF_MIN_MASS))
 
     fixed_matrix = rmse <= 0 and param_jitter <= 0
     static = None
     if fixed_matrix:
         static = [build_conductance(
             dem, cellsize, fn, neighbours=neighbours, multiplier=multiplier,
-            cost_params=cost_params)[0] for fn in fns]
+            cost_params=cost_params)[0] if u else None
+            for u, fn in zip(used, fns)]
 
     freq = np.zeros(n_cells, dtype=np.float64)
     iterations = n_iter
@@ -375,8 +389,8 @@ def stochastic_lcp(dem, cellsize, cost_fn, origin, destinations, n_iter, rng,
             matrix = add_global_stochasticity(matrix, drop_fraction, rng)
 
         on_path = np.zeros(n_cells, dtype=bool)
-        for pos, dest in enumerate(destinations):
-            nodes, cost = least_cost_path(matrix, origin, dest)
+        for pos, (nodes, cost) in enumerate(
+                least_cost_paths(matrix, origin, destinations)):
             on_path[nodes] = True
             if path_callback is not None:
                 path_callback(k, pos, nodes, cost, idx)

@@ -54,11 +54,26 @@ these are in [`references.bib`](references.bib).
   expenditure with loads while standing or walking very slowly. *Journal of
   Applied Physiology* 43(4): 577–581. doi:10.1152/jappl.1977.43.4.577. — Adds
   body mass, carried load and a terrain factor (threaded from the GUI via
-  `cost_params`). For downhill travel the Santee/Yokota correction is applied:
-  Santee, W. R., Allison, W. F., Blanchard, L. A. & Small, M. G. (2001). A
-  proposed model for load carriage on sloped terrain. *Aviation, Space, and
-  Environmental Medicine* 72(6): 562–566; refined in Yokota, M., Berglund,
-  L. G., Santee, W. R., Buller, M. J. & Hoyt, R. W. (2004).
+  `cost_params`). For downhill travel the Santee correction is applied:
+  Santee, W. R., Blanchard, L. A., Speckman, K. L., González, J. A. & Wallace,
+  R. F. (2003). *Load carriage model development and testing with field data*.
+  Technical note, US Army Research Institute of Environmental Medicine, Natick.
+  DTIC ADA415788. The note itself was not consulted; Itinera uses the form
+  printed by Looney, D. P., Santee, W. R., Karis, A. J., et al. (2018). Metabolic
+  costs of military load carriage over complex terrain. *Military Medicine*
+  183(9–10): e357–e362, Table I. doi:10.1093/milmed/usx099. They apply it where
+  the grade is negative and correct a misprint in the note (25·V², not 25 − V²).
+
+  The tests compare it with an earlier model in another form: Santee, W. R.,
+  Allison, W. F., Blanchard, L. A. & Small, M. G. (2001). A proposed model for
+  load carriage on sloped terrain. *Aviation, Space, and Environmental Medicine*
+  72(6): 562–566, Eq. 2, 6 and 7; repeated in Santee, W. R., Small, M. G. &
+  Blanchard, L. A. (2003). Application of energy cost algorithms for load carriage
+  to field data. *Journal of the Human-Environmental System* 6(2): 69–76, p. 70.
+  doi:10.1618/jhes.6.69. Relative to flat ground both agree within 0.06 down to
+  −12 %, the steepest descent they measured. On steeper descents Itinera's
+  correction rises much faster than the 2001 model (at −18 % without load 0.97 of
+  the flat cost against 0.74), so results there are extrapolated.
 
 - **Multi-criteria composite friction** (`composite_friction`)
   Herzog, I. (2022), as below — proposes slope × hydrological-cost composites;

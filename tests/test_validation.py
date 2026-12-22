@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from core.validation import (
+    join_line_parts, path_length,
     _densify, _point_to_polyline_dist, buffer_overlap, leg_metrics,
     max_deviation, mean_pairwise_overlap, pdi,
 )
@@ -389,3 +390,29 @@ def test_max_deviation_degenerate_lines():
     point = [(5, 5)]
     assert max_deviation(point, point) == 0.0
     assert max_deviation(point, [(5, 5), (5, 45)]) == pytest.approx(40)
+
+
+# --- multipart lines -------------------------------------------------------
+
+def test_joining_parts_keeps_the_whole_line():
+    """Regression: only the first part of a multipart reference was used."""
+    utm = np.array([500000.0, 3500000.0])
+    a = utm + [[0, 0], [100, 0]]
+    b = utm + [[100, 1e-6], [900, 0]]                # round-off at the joint
+    line = join_line_parts([a, b])
+    assert len(line) == 3
+    assert path_length(line) == pytest.approx(900.0)
+    assert np.array_equal(join_line_parts([a]), a)
+
+
+def test_parts_that_do_not_meet_are_not_joined():
+    a, b = [[0, 0], [100, 0]], [[101, 0], [900, 0]]
+    assert join_line_parts([a, b]) is None
+    assert join_line_parts([[[100, 0], [900, 0]], a]) is None   # wrong order
+    assert join_line_parts([a, [[900, 0], [100, 0]]]) is None   # reversed
+
+
+def test_empty_parts_are_ignored():
+    a = [[0, 0], [100, 0]]
+    assert len(join_line_parts([[], a, [[5, 5]]])) == 2
+    assert join_line_parts([]).shape == (0, 2)

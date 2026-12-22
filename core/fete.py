@@ -10,11 +10,13 @@ computed — ``n*(n-1)`` routes for ``n`` points. On an anisotropic cost surface
 the two directions are different paths (uphill != downhill), so collapsing them
 to one undirected route per pair (White & Barber compute both) would drop whole
 corridor cells that only the return leg traverses.
+
+All routes leaving one point come from a single Dijkstra run, so the effort grows
+with the number of points, not with the number of routes.
 """
 
 import numpy as np
-from itertools import permutations
-from .lcp import least_cost_path
+from .lcp import least_cost_paths
 
 
 def fete(matrix, nodes, n_cells, progress=None, return_paths=False):
@@ -41,18 +43,18 @@ def fete(matrix, nodes, n_cells, progress=None, return_paths=False):
     """
     freq = np.zeros(n_cells, dtype=np.float64)
     # Ordered pairs -> both travel directions (anisotropy: a->b != b->a).
-    pairs = list(permutations(enumerate(nodes), 2))
-    total = len(pairs)
+    nodes = list(nodes)
     paths = [] if return_paths else None
 
-    for k, ((i, a), (j, b)) in enumerate(pairs):
-        path, cost = least_cost_path(matrix, a, b)
-        for node in path:
-            freq[node] += 1.0
-        if return_paths and path:
-            paths.append((i, j, path, cost))
-        if progress and total:
-            progress((k + 1) / total)
+    for i, origin in enumerate(nodes if len(nodes) > 1 else []):
+        others = [j for j in range(len(nodes)) if j != i]
+        for j, (path, cost) in zip(others, least_cost_paths(
+                matrix, origin, [nodes[j] for j in others])):
+            freq[path] += 1.0                # a path visits each cell once
+            if return_paths and path:
+                paths.append((i, j, path, cost))
+        if progress:
+            progress((i + 1) / len(nodes))
 
     if return_paths:
         return freq, paths
