@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   descents almost free, and paths would follow them. A parameter jitter or a
   calibration grid that leads to such a mass is reported before the run starts.
   Edges closed by a barrier or NoData and cost functions with weight 0 do not count.
+- **Stochastic paths**: the log no longer counts cost functions with weight 0 among
+  the mixed models, and negative or all-zero weights stop with a clear message.
 
 ### Fixed
 
