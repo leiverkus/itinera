@@ -43,7 +43,7 @@ both bundled with QGIS. Raster I/O uses **GDAL** (also bundled).
 | Calibrate cost model against reference routes (optionally over several DEMs) | Processing | working |
 | Resample DEM (block mean) | Processing | working |
 | DEM error realisation | Processing | working |
-| Interactive two-click LCP | Toolbar tool | working (cost fn + neighbourhood selectable) |
+| Interactive two-click LCP | Toolbar tool | working (cost fn, neighbourhood, maximum slope selectable) |
 
 ## Method
 
@@ -89,6 +89,9 @@ anisotropy. Paths are solved with `scipy.sparse.csgraph.dijkstra`.
   accessibility, sensitivity, direction check, validation, calibration) scales
   edge cost by the mean of its two cells (>1 discourages, <1 prefers known roads); NoData/≤0 cells are
   impassable (cliffs, deep wadis).
+- **Maximum slope**: an optional limit for every cost function; steeper moves,
+  uphill or downhill, are impassable. It applies to the slope along the move, so
+  a hillside can still be crossed along the contour.
 - **Direction check**: computes the least-cost path A→B and the path back
   B→A and reports how far they diverge (cost ratio, shared cells, buffer
   overlap, maximum separation, PDI). With anisotropic cost functions — above
@@ -212,9 +215,9 @@ and the corridor's transpose contract holds. CI runs the same suite
 
 ## Notes & limits (v0.20.0)
 
-- The interactive map tool's cost function and neighbourhood are set via the
+- The interactive map tool's cost function, neighbourhood and maximum slope are set via the
   "Interactive LCP settings…" button on the Plugins toolbar (or *Plugins →
-  Itinera*); defaults are Tobler, 8-neighbour.
+  Itinera*); defaults are Tobler, 8-neighbour, no slope limit.
 - The full conductance matrix is held in memory (~`cells × neighbours` edges).
   The graph algorithms warn above ~4M cells; for very large DEMs, clip or run
   *Resample DEM (block mean)* first (cuts cells by `factor²`). A true tiled

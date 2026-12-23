@@ -61,10 +61,11 @@ class ItineraPlugin:
     def open_settings(self):
         dlg = LcpSettingsDialog(
             self.map_tool.cost_key, self.map_tool.neighbours,
-            self.iface.mainWindow())
+            self.map_tool.max_slope, self.iface.mainWindow())
         if dlg.exec():   # exec() works on both PyQt5 and PyQt6 (QGIS 3 & 4)
             self.map_tool.set_settings(
-                dlg.selected_cost_key(), dlg.selected_neighbours())
+                dlg.selected_cost_key(), dlg.selected_neighbours(),
+                dlg.selected_max_slope())
 
     def unload(self):
         if self.provider is not None:

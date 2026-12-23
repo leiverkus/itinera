@@ -60,9 +60,13 @@ _COMPARE = {
     ast.Gt: np.greater, ast.GtE: np.greater_equal,
 }
 
-# Slope range and edge lengths a formula must give finite, positive costs on.
-_TEST_SLOPES = np.linspace(-0.5, 0.5, 101)
+# Slopes (-50 % to +50 %, level ground in the middle) and edge lengths on which
+# a formula is checked.
+_TEST_SLOPES = np.arange(-50, 51) / 100.0
+_LEVEL = 50
 _TEST_DISTANCES = (10.0, 10.0 * np.sqrt(2.0), 10.0 * np.sqrt(5.0))
+# Cost just inside a cut-off, relative to level ground, that counts as zero.
+_VANISHING = 1e-3
 
 
 class FormulaError(ValueError):
@@ -159,7 +163,7 @@ def parse_cost_formula(formula):
     non-finite results become NaN, so ``build_conductance`` drops those edges
     (the slope is impassable) instead of feeding Dijkstra a zero or negative
     weight. Raises :class:`FormulaError` for a formula that is not allowed or
-    does not depend on ``d`` sensibly (see :func:`validate_cost_formula`).
+    not a usable cost (see :func:`validate_cost_formula`).
 
     Results are cached per formula text.
     """
@@ -192,30 +196,65 @@ def parse_cost_formula(formula):
 
 
 def validate_cost_formula(fn):
-    """Check that a parsed formula gives finite, positive costs on slopes
-    -50 %…+50 % for typical edge lengths, and that cost grows with distance.
+    """Check that a parsed formula is a usable cost, on slopes -50 %…+50 % and
+    for typical edge lengths.
 
-    Steeper slopes may still be impassable (NaN) — that is a legitimate hard
-    cut-off — but a formula that already fails on moderate terrain is almost
-    certainly a mistake (wrong sign, a stray division).
+    A formula may declare steep slopes impassable (NaN after parsing), up- and
+    downhill at different limits, e.g. ``where(abs(s) < 0.2, 1, -1) * d``.
+    Rejected is what is almost certainly a mistake (wrong sign, stray division):
+
+    * no cost on level ground,
+    * a gap: slopes that are passable beyond impassable ones,
+    * a cost that falls to zero towards the cut-off, as ``(1 + 10*s) * d`` does
+      at -10 %, because such slopes would be almost free,
+    * a cost that falls as the edge gets longer.
     """
     for dist in _TEST_DISTANCES:
-        c = fn(_TEST_SLOPES, dist)
-        bad = ~np.isfinite(c)
-        if bad.any():
-            s_bad = _TEST_SLOPES[bad]
-            raise FormulaError(
-                "formula gives no finite positive cost for slopes %.0f %% to "
-                "%.0f %% (it must be > 0 and finite on -50 %%…+50 %%)"
-                % (100 * s_bad.min(), 100 * s_bad.max()))
+        cost = fn(_TEST_SLOPES, dist)
+        ok = np.isfinite(cost)
+        if not ok[_LEVEL]:
+            raise FormulaError("formula gives no finite positive cost on level "
+                               "ground (s = 0)")
+        for step in (-1, 1):                 # downhill, then uphill
+            side = ok[_LEVEL::step]
+            if side.all():
+                continue
+            first = int(np.argmin(side))     # first impassable slope
+            if side[first:].any():
+                beyond = first + int(np.argmax(side[first:]))
+                raise FormulaError(
+                    "formula gives no finite positive cost at a slope of "
+                    "%d %%, but again at %d %%. Only a cut-off is allowed: "
+                    "every steeper slope must be impassable too"
+                    % (step * first, step * beyond))
+            at = _LEVEL + step * first
+            edge, edge_cost = _cut_off(fn, dist, _TEST_SLOPES[at - step],
+                                       _TEST_SLOPES[at])
+            if edge_cost < _VANISHING * cost[_LEVEL]:
+                raise FormulaError(
+                    "cost falls to zero at a slope of %.3g %%, so slopes close "
+                    "to it would be almost free. For a cut-off use where(), "
+                    "e.g. where(abs(s) < 0.2, 1, -1) * d" % (100 * edge))
     short = fn(_TEST_SLOPES, _TEST_DISTANCES[0])
     long_ = fn(_TEST_SLOPES, _TEST_DISTANCES[-1])
-    if not np.all(long_ >= short):
+    if np.any(long_ < short):                # False where impassable (NaN)
         raise FormulaError("cost must not fall as the edge length d grows — "
                            "multiply by d (cost per metre * d)")
+
+
+def _cut_off(fn, dist, inside, outside):
+    """Steepest passable slope between ``inside`` (passable) and ``outside``
+    (impassable), found by bisection, and the cost there."""
+    for _ in range(60):
+        middle = 0.5 * (inside + outside)
+        if np.isfinite(fn(middle, dist)):
+            inside = middle
+        else:
+            outside = middle
+    return inside, float(fn(inside, dist))
 
 
 def is_symmetric_formula(fn):
     """True if the cost is the same up- and downhill (depends on |s| only)."""
     s = _TEST_SLOPES[_TEST_SLOPES > 0]
-    return bool(np.allclose(fn(s, 10.0), fn(-s, 10.0)))
+    return bool(np.allclose(fn(s, 10.0), fn(-s, 10.0), equal_nan=True))

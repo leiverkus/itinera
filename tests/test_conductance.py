@@ -180,3 +180,76 @@ def test_dropped_edges_do_not_reach_the_cost_function(
     assert m.nnz > 0 and np.all(m.data > 0)
     with pytest.raises(ValueError, match="standing still"):
         build(np.zeros_like(closed))
+
+
+# --- maximum slope -----------------------------------------------------------
+
+def _build(dem, cellsize, neighbours=8, **params):
+    return build_conductance(dem, cellsize, cf.tobler, neighbours=neighbours,
+                             cost_params=params or None)[0]
+
+
+@pytest.mark.parametrize("neighbours", [4, 8, 16])
+def test_max_slope_drops_exactly_the_steeper_edges(neighbours, cellsize):
+    """On a plane every half of an edge has the edge's own slope, so the limit
+    must select by that slope alone, uphill and downhill alike."""
+    dem = np.add.outer(np.arange(8) * 5.0, np.arange(8) * 1.0)
+    full = _build(dem, cellsize, neighbours).tocoo()
+    r0, c0 = np.divmod(full.row, 8)
+    r1, c1 = np.divmod(full.col, 8)
+    slope = ((dem[r1, c1] - dem[r0, c0])
+             / (cellsize * np.hypot(r1 - r0, c1 - c0)))
+    keep = np.abs(slope) <= 0.4
+    assert 0 < keep.sum() < keep.size
+    limited = _build(dem, cellsize, neighbours, max_slope=0.4).tocoo()
+    want = sorted(zip(full.row[keep], full.col[keep], full.data[keep]))
+    assert sorted(zip(limited.row, limited.col, limited.data)) == want
+
+
+def test_max_slope_includes_the_limit_itself(slope_dem, cellsize):
+    """The plane rises exactly 50 % per row; 50 % is allowed, 49 % is not."""
+    cols = slope_dem.shape[1]
+    for nb in (4, 8, 16):
+        m = _build(slope_dem, cellsize, nb, max_slope=0.5)
+        assert (m != _build(slope_dem, cellsize, nb)).nnz == 0
+        m = _build(slope_dem, cellsize, nb, max_slope=0.49)
+        assert m[0, cols] == 0 and m[cols, 0] == 0
+        assert m[0, 1] > 0                   # along the contour
+
+
+def test_max_slope_keeps_the_matrix_asymmetric(slope_dem, cellsize):
+    m = _build(slope_dem, cellsize, max_slope=0.4)
+    assert abs(m - m.T).max() > 0            # diagonals: 35 %
+
+
+@pytest.mark.parametrize("depth", [-20.0, 20.0])
+def test_knight_move_cannot_jump_a_ditch_or_bank(depth, cellsize):
+    """A one-cell ditch or bank separates the two sides for every
+    neighbourhood, although a knight move over it starts and ends level."""
+    dem = np.zeros((7, 7))
+    dem[3, :] = depth
+    for nb in (4, 8, 16):
+        assert least_cost_path(_build(dem, cellsize, nb), 3, 45)[0]
+        m = _build(dem, cellsize, nb, max_slope=0.5)
+        assert least_cost_path(m, 3, 45) == ([], np.inf)
+
+
+def test_max_slope_is_not_passed_to_the_cost_function(slope_dem, cellsize):
+    """The builder applies it, so a callable without ``**_`` works too, and
+    never sees a slope beyond the limit."""
+    seen = []
+
+    def cost(slope, distance):
+        seen.append(slope[np.isfinite(slope)])
+        return np.full(slope.shape, distance)
+
+    params = {"max_slope": 0.4}
+    build_conductance(slope_dem, cellsize, cost, cost_params=params)
+    assert np.abs(np.concatenate(seen)).max() <= 0.4
+    assert params == {"max_slope": 0.4}      # the caller's dict is untouched
+
+
+@pytest.mark.parametrize("bad", [0, -0.1, float("nan")])
+def test_unusable_max_slope_is_rejected(bad, slope_dem, cellsize):
+    with pytest.raises(ValueError, match="max_slope"):
+        _build(slope_dem, cellsize, max_slope=bad)

@@ -17,6 +17,9 @@ symmetric Herzog vehicle function reads ``critical_slope`` the same way
 string parsed safely (never ``eval``) by ``core.expression``; the *Slope-cost
 table* function reads ``table`` (the file's text) and ``table_unit``, parsed as
 numbers by ``core.slope_table``.
+
+``max_slope`` is the exception: it works with every cost function, because the
+core builders apply it themselves (0 = no limit, the default).
 """
 
 from qgis.core import (
@@ -36,6 +39,7 @@ CRITICAL_SLOPE = "CRITICAL_SLOPE"
 FORMULA = "COST_FORMULA"
 TABLE = "SLOPE_TABLE"
 TABLE_UNIT = "SLOPE_TABLE_UNIT"
+MAX_SLOPE = "MAX_SLOPE"
 
 # A slope-cost table is a few hundred bytes; refuse anything absurdly large.
 _MAX_TABLE_BYTES = 1024 * 1024
@@ -44,10 +48,10 @@ _MAX_TABLE_BYTES = 1024 * 1024
 def add_cost_params(alg):
     """Add the cost-function parameters to ``alg``.
 
-    Pandolf body mass / load / terrain factor, and the critical up/downhill
-    slopes of the Wheeled / Pack animal presets. Call from ``initAlgorithm``.
-    Each is flagged advanced so it stays out of the way unless a cost function
-    that reads it is in use.
+    Pandolf body mass / load / terrain factor, the critical up/downhill slopes
+    of the Wheeled / Pack animal presets, formula and table, and the maximum
+    slope, which holds for every cost function. Call from ``initAlgorithm``.
+    Each is flagged advanced so it stays out of the way unless it is needed.
     """
     advanced = QgsProcessingParameterNumber.Double
 
@@ -93,8 +97,14 @@ def add_cost_params(alg):
         TABLE_UNIT, "Slope unit of the table",
         options=["Degrees", "Percent"], defaultValue=0)
 
+    max_slope = QgsProcessingParameterNumber(
+        MAX_SLOPE,
+        "Maximum slope [%], uphill and downhill (all cost functions; steeper "
+        "moves are impassable; 0 = no limit)",
+        type=advanced, defaultValue=0.0, minValue=0.0)
+
     for p in (mass, load, terrain, crit_up, crit_down, crit_slope, formula,
-              table, table_unit):
+              table, table_unit, max_slope):
         p.setFlags(p.flags() | QgsProcessingParameterNumber.FlagAdvanced)
         alg.addParameter(p)
 
@@ -102,8 +112,9 @@ def add_cost_params(alg):
 def read_cost_params(alg, parameters, context):
     """Return the ``cost_params`` dict to forward to the core cost builders.
 
-    Critical slopes are entered in percent and passed as rise/run fractions;
-    they are included only when set (> 0), so 0 keeps each function's preset.
+    Critical and maximum slopes are entered in percent and passed as rise/run
+    fractions; they are included only when set (> 0), so 0 keeps each function's
+    preset and sets no limit.
     """
     params = {
         "mass": alg.parameterAsDouble(parameters, MASS, context),
@@ -112,7 +123,8 @@ def read_cost_params(alg, parameters, context):
     }
     for name, key in ((CRITICAL_UP, "critical_up"),
                       (CRITICAL_DOWN, "critical_down"),
-                      (CRITICAL_SLOPE, "critical_slope")):
+                      (CRITICAL_SLOPE, "critical_slope"),
+                      (MAX_SLOPE, "max_slope")):
         pct = alg.parameterAsDouble(parameters, name, context)
         if pct > 0:
             params[key] = pct / 100.0

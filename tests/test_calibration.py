@@ -258,3 +258,18 @@ def test_neutral_value_of_penalty_layers():
     for res in (right, wrong):
         assert res[0]["train"]["mean"] == pytest.approx(0.0, abs=1e-9)
     assert right[-1]["train"]["missing"] == 0 < wrong[-1]["train"]["missing"]
+
+
+def test_max_slope_can_be_calibrated_for_any_cost_function(slope_dem):
+    spec = parse_grid_spec("max_slope = 0.4, 0.6; cost_fn = tobler, minetti")
+    assert spec["max_slope"] == [0.4, 0.6]
+    gt = (0.0, 10.0, 0.0, 80.0, 0.0, -10.0)
+    ref = np.array([[5.0, 75.0], [5.0, 5.0]])     # straight up, 50 %
+    legs = [{"start": 0, "end": 56, "ref": ref, "set": "train"}]
+    results = calibrate(slope_dem, gt, "tobler", legs, expand_grid(spec),
+                        neighbours=4)
+    # with 4 neighbours the only way up is the 50 % slope
+    missing = {(r["params"]["cost_fn"], r["params"]["max_slope"]):
+               r["train"]["missing"] for r in results}
+    assert missing == {("tobler", 0.4): 1, ("minetti", 0.4): 1,
+                       ("tobler", 0.6): 0, ("minetti", 0.6): 0}

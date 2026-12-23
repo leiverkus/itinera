@@ -198,13 +198,14 @@ def add_global_stochasticity(matrix, drop_fraction, rng):
 
 def _jitter_params(cost_params, jitter, rng):
     """Multiply each numeric cost parameter by an independent uniform(1-j, 1+j)
-    factor. Non-numeric parameters (a custom ``formula`` string) are passed
+    factor. Non-numeric parameters (a custom ``formula`` string) and
+    ``max_slope``, a limit set by the user and not an estimated cost, are passed
     through unchanged and draw no random numbers."""
     if not cost_params:
         return cost_params
     numeric = [k for k, v in cost_params.items()
                if isinstance(v, (int, float, np.number))
-               and not isinstance(v, bool)]
+               and not isinstance(v, bool) and k != "max_slope"]
     factors = rng.uniform(1.0 - jitter, 1.0 + jitter, size=len(numeric))
     out = dict(cost_params)
     out.update({k: cost_params[k] * f for k, f in zip(numeric, factors)})
@@ -301,7 +302,11 @@ def stochastic_lcp(dem, cellsize, cost_fn, origin, destinations, n_iter, rng,
 
     ``progress`` is a callable(fraction); ``on_check`` a callable(iterations,
     metric, ok) invoked at each convergence check. With ``return_diagnostics``,
-    also returns ``diag = {iterations, converged, metric, criterion}``.
+    also returns ``diag = {iterations, converged, metric, criterion, n_paths,
+    n_no_path}``: ``n_no_path`` of the ``n_paths`` searches (realisations ×
+    destinations) found no path. They count in ``prob`` as realisations without
+    traversal, so many of them lower it everywhere. This happens when random
+    errors close all edges around a point, e.g. DEM error with a ``max_slope``.
 
     ``path_callback`` — optional callable ``(iteration, dest_pos, nodes, cost,
     fn_index)`` invoked once per realisation and destination with that
@@ -370,6 +375,7 @@ def stochastic_lcp(dem, cellsize, cost_fn, origin, destinations, n_iter, rng,
     metric = np.inf
     prev_map = None
     below = 0
+    n_no_path = 0
 
     for k in range(1, n_iter + 1):
         idx = 0 if n_fns == 1 else int(rng.choice(n_fns, p=weights))
@@ -392,6 +398,7 @@ def stochastic_lcp(dem, cellsize, cost_fn, origin, destinations, n_iter, rng,
         for pos, (nodes, cost) in enumerate(
                 least_cost_paths(matrix, origin, destinations)):
             on_path[nodes] = True
+            n_no_path += not nodes
             if path_callback is not None:
                 path_callback(k, pos, nodes, cost, idx)
         freq[on_path] += 1.0
@@ -425,5 +432,6 @@ def stochastic_lcp(dem, cellsize, cost_fn, origin, destinations, n_iter, rng,
     if return_diagnostics:
         return prob, n_cells, {
             "iterations": iterations, "converged": converged,
-            "metric": metric, "criterion": convergence if tol else None}
+            "metric": metric, "criterion": convergence if tol else None,
+            "n_paths": iterations * len(destinations), "n_no_path": n_no_path}
     return prob, n_cells

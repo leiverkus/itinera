@@ -162,7 +162,8 @@ Node indexing is **row-major**: `node = row * n_cols + col`. Helpers:
   `stochastic_lcp`. The shared `algorithms/_cost_params.py` helper adds the GUI
   fields (`add_cost_params`) and reads them back (`read_cost_params`). A new
   numeric parameter that should be calibratable also goes into
-  `calibration.NUMERIC_PARAMS`.
+  `calibration.NUMERIC_PARAMS`. One key, `max_slope`, is not for the cost
+  function: the two builders take it out of the dict and drop steeper edges.
 - **User formulas** (`custom_formula`, last registry entry) are parsed by
   `core/expression.py` with `ast` against a whitelist and evaluated by its own
   tree interpreter. **Never `eval`/`exec`/`compile` user text** — formulas

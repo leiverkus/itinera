@@ -9,7 +9,7 @@ from core.conductance import build_conductance
 from core.lcp import least_cost_path
 from core.stochastic import (
     add_dem_error, add_global_stochasticity, applied_rmse, stochastic_lcp,
-    simulate_error_field, _max_ci_error,
+    simulate_error_field, _jitter_params, _max_ci_error,
 )
 
 
@@ -556,3 +556,27 @@ def test_applied_rmse_sees_float32_rounding():
         assert applied_rmse(dem, out) == pytest.approx(rmse, rel=1e-3)
         assert applied_rmse(dem, out.astype(np.float32)) == pytest.approx(
             stored, rel=1e-3)
+
+
+def test_max_slope_is_not_jittered_and_draws_nothing():
+    out = _jitter_params({"mass": 70.0, "max_slope": 0.2}, 0.5,
+                         np.random.default_rng(3))
+    ref = _jitter_params({"mass": 70.0}, 0.5, np.random.default_rng(3))
+    assert out == {"mass": ref["mass"], "max_slope": 0.2}
+
+
+def test_searches_without_a_path_are_counted(flat_dem, cellsize):
+    """DEM error can close every way under a slope limit; the diagnostics say
+    how often, so that a low probability is not read as many alternatives."""
+    def run(**kw):
+        return stochastic_lcp(
+            flat_dem, cellsize, cf.tobler, 0, [7, 63], 20,
+            np.random.default_rng(1), return_diagnostics=True, **kw)[2]
+
+    assert run()["n_no_path"] == 0
+    missing = []
+    diag = run(rmse=2.0, cost_params={"max_slope": 0.15},
+               path_callback=lambda k, pos, nodes, cost, idx:
+               missing.append(not nodes))
+    assert diag["n_paths"] == len(missing) == 40
+    assert diag["n_no_path"] == sum(missing) > 0

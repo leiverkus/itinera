@@ -155,8 +155,9 @@ class PointResolver:
         r, c = divmod(node, self.cols)
         if not self.snap:
             self.last_error = (
-                "%s lies in an impassable cell (row %d, col %d: NoData or "
-                "barrier). Move it, or enable 'Move points in impassable "
+                "%s lies in an impassable cell (row %d, col %d: NoData, "
+                "barrier, or all slopes around it too steep for the cost "
+                "model). Move it, or enable 'Move points in impassable "
                 "cells to the nearest passable cell'." % (label, r, c))
             return None, 0.0
         [(new, shift)] = snap_to_passable(

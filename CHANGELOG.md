@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Maximum slope** for every cost function: steeper moves, uphill or downhill, are
+  impassable. New advanced field *Maximum slope [%]* in all tools that build costs from
+  slope (0 = no limit, the default; results then stay the same), also in the settings of
+  the map tool and as `max_slope` in the calibration grid. In the library:
+  `cost_params={"max_slope": 0.2}`. With 16 neighbours both halves of a long move are
+  checked, so paths cannot step over a narrow ditch.
+- **Stochastic paths** warn when searches found no path, because these lower the
+  probabilities. In the library: `n_paths` and `n_no_path` in the diagnostics.
+
+### Fixed
+
+- **Custom formulas may make slopes impassable below 50 %.** The manual gave
+  `where(abs(s) < 0.2, 1 + 10*s**2, -1) * d` as an example, but the check rejected it.
+  Rejected are still formulas without a cost on level ground, with gaps between passable
+  slopes, or whose cost falls to zero towards the limit. The messages now say which.
+
 ## [0.20.0] - 2026-12-22
 
 ### Changed

@@ -13,7 +13,8 @@ is reported on the validation legs, which play no part in the ranking.
 Calibrated parameters can be
 
 * numeric cost-function parameters (``critical_slope``, ``critical_up``,
-  ``critical_down``, ``mass``, ``load``, ``terrain``, ``velocity``),
+  ``critical_down``, ``mass``, ``load``, ``terrain``, ``velocity``) and the
+  maximum slope ``max_slope`` (rise/run), which holds for every cost function,
 * the weights ``w1``, ``w2``, … of penalty rasters combined additively
   (``1 + sum w_i (r_i - neutral_i)``, see :mod:`core.multicriteria`), and
 * the cost function itself (``cost_fn``, by registry key).
@@ -52,7 +53,7 @@ from .multicriteria import composite_friction
 from .validation import leg_metrics, summarise
 
 NUMERIC_PARAMS = ("critical_slope", "critical_up", "critical_down",
-                  "mass", "load", "terrain", "velocity")
+                  "mass", "load", "terrain", "velocity", "max_slope")
 MAX_CANDIDATES = 1000
 
 # objective -> (metric key in leg_metrics, True if larger is better)

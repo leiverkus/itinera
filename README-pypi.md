@@ -54,6 +54,8 @@ seconds, others energy or a relative cost. Turn node indices back into
   `make_slope_table_cost` (empirical slope-cost table).
 - **Conductance**: `build_conductance` (slope, optional barrier/multiplier,
   `cost_params`), `build_conductance_friction` (friction raster, optional DEM).
+  `cost_params={"max_slope": 0.2}` makes moves steeper than 20 % impassable with
+  every cost function.
 - **Paths**: `accumulated_cost`, `least_cost_path`, `corridor` / `corridor_band`,
   `fete`.
 - **Accessibility**: `accessibility` — cost-distance surface + catchment mask +

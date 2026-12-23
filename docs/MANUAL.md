@@ -95,7 +95,8 @@ Literature for every method is in [REFERENCES.md](REFERENCES.md) /
   - `(1 + (abs(s)/0.08)**2) * d` — Herzog's symmetric vehicle function;
   - `where(s > 0, 1 + (s/0.06)**2, 1 + (s/0.12)**2) * d` — an asymmetric
     critical-slope variant with your own thresholds;
-  - `where(abs(s) < 0.2, 1 + 10*s**2, -1) * d` — impassable above 20 %.
+  - `where(abs(s) < 0.2, 1 + 10*s**2, -1) * d` — impassable from 20 % upwards;
+    for the same limit with any cost function, see *Maximum slope* below.
 
   Allowed: numbers, `s`, `d`, `pi`, `e`, `+ - * / **`, single comparisons
   (`< <= > >=`, for `where`), and the functions `abs sqrt exp log log10 sin
@@ -103,10 +104,15 @@ Literature for every method is in [REFERENCES.md](REFERENCES.md) /
   other names, attributes, imports or strings. The formula is **never run as
   Python code**: Itinera parses it into a syntax tree, checks every element
   against this list and evaluates the tree itself, so a formula inside a
-  shared model or batch file cannot execute anything. Itinera also checks
-  that the formula gives finite, positive costs on slopes −50 %…+50 % and
-  does not fall with `d`; outside that range a non-positive or non-finite
-  result makes the slope impassable. Whether the result is direction-dependent
+  shared model or batch file cannot execute anything.
+
+  Where the formula gives a non-positive or non-finite result (such as the `-1`
+  above), the slope is impassable. Itinera checks the formula on slopes
+  −50 %…+50 % and rejects what is most likely a mistake: no cost on level
+  ground; passable slopes beyond impassable ones; a cost that falls to zero
+  towards the limit, as `(1 + 10*s) * d` does at −10 %, because such slopes
+  would be almost free; and a cost that falls as `d` grows. The limits uphill
+  and downhill may differ. Whether the result is direction-dependent
   depends on your formula (`abs(s)` only = symmetric). The formula is recorded
   with the other inputs in the Processing history. It is not offered in the
   interactive map tool. Python API: `itinera.parse_cost_formula(text)` returns
@@ -144,6 +150,29 @@ Literature for every method is in [REFERENCES.md](REFERENCES.md) /
   removes the direction dependence. The fields can be set per row in batch
   mode, e.g. for a sensitivity series 6/12, 8/15, 10/20, 12/25 %. The *Herzog
   vehicle* function has its own field, *Critical slope š [%]* (0 = 8 %).
+
+  **Maximum slope** is an advanced parameter that works with **every** cost
+  function: *Maximum slope [%]* makes all moves steeper than this value
+  impassable, uphill and downhill (a move of exactly this slope is allowed). The
+  default 0 sets no limit. It differs from a critical slope, which only makes
+  steep ground more expensive.
+  - The limit applies to the slope **along the move**, not to the slope of the
+    terrain. A steep hillside can still be crossed along the contour. To close
+    steep terrain altogether, use a barrier raster made from a slope raster.
+  - With 16 neighbours, both halves of a long move are checked, so a path cannot
+    step over a narrow ditch or bank that is too steep.
+  - The slope between two cells depends on the cell size: a coarse DEM smooths
+    short steep steps, a fine or noisy one exaggerates them. Test several values.
+    A low limit can leave points without any path.
+  - Fewer neighbours need a higher limit, because a path has fewer directions in
+    which to climb at an angle. In one synthetic test terrain, two points were
+    connected from a limit of 17.5 % with 4 neighbours, 9.1 % with 8 and 6.2 %
+    with 16. In *Sensitivity analysis*, which compares neighbourhoods, a limit can
+    therefore leave only some of them without a path; the log names these.
+  - In *Friction cost surface* the limit needs the optional DEM.
+  - Python API: `cost_params={"max_slope": 0.2}` (rise/run, 0.2 = 20 %) in
+    `build_conductance`, `build_conductance_friction`, `stochastic_lcp` and
+    `calibrate` (there as `base_params`).
 
 - **Neighbourhood.** Each cell connects to its 4, 8 or 16 neighbours. More
   neighbours reduce the "grid metric distortion" of paths (fewer forced 45°
@@ -287,7 +316,9 @@ run from the Toolbox, the graphical modeller, the Python console, or
   `dest_shift_m`; 0 if not moved).
 - **Points in impassable cells**: a station on a NoData pixel or a barrier
   cell (multiplier ≤ 0, e.g. a masked lake or river band) has no edges, so no
-  path can start or end there. The log now names such a point and its cell.
+  path can start or end there. The same holds for a cell with only slopes
+  steeper than the *maximum slope* around it. The log names such a point and its
+  cell.
   Tick **Move points in impassable cells to the nearest passable cell** to
   snap it to the nearest cell that has edges in both directions; the move is
   logged and stored per path. *Maximum move distance [m]* (advanced, 0 =
@@ -318,8 +349,10 @@ run from the Toolbox, the graphical modeller, the Python console, or
   optionally moved to the nearest passable cell (logged). Passability is taken
   from the unperturbed DEM and barrier raster; a destination that cannot be
   used is skipped with a warning, and `dest_id` in the path layer keeps the
-  destination's original position. Random edge-dropping can still isolate a
-  point in single realisations, which then contribute no path.
+  destination's original position. Random edge-dropping, or DEM error together
+  with a maximum slope, can still isolate a point in single realisations. These
+  contribute no path and lower the probabilities; the log says how many searches
+  found none (Python API: `n_no_path` in the diagnostics).
 - **Several cost functions = a mixture.** *Tobler* is preselected. If you tick
   another function without unticking Tobler, each iteration samples one of the
   two and the corridor mixes both models — a broad, noisy band. That is
@@ -328,7 +361,8 @@ run from the Toolbox, the graphical modeller, the Python console, or
 - **Cost-model uncertainty** (Herzog 2022 — no universal best model): select
   **several** cost functions and each iteration samples one (uniformly or by the
   given weights); set a **parameter jitter** (±fraction) to perturb the Pandolf
-  mass/load/terrain — and the critical slopes, if set — each iteration. The
+  mass/load/terrain — and the critical slopes, if set — each iteration (the
+  maximum slope stays fixed). The
   corridor then integrates *which-function* and *which-parameters* uncertainty
   alongside the DEM error.
 - **Notes**: set RMSE > 0 to model DEM error. The **error model** is a variogram
@@ -574,8 +608,8 @@ run from the Toolbox, the graphical modeller, the Python console, or
     the field below them (see *Composite friction*). A wrong value is easy to miss:
     the paths can fit perfectly while the weights are wrong.
   - **Parameter grid**: one `key = value, value, …` per line (or separated by
-    `;`). Keys: `critical_slope`, `critical_up`, `critical_down` (rise/run
-    fractions: 0.08 = 8 %), `mass`, `load`, `terrain`, `velocity`; `w1`, `w2`,
+    `;`). Keys: `critical_slope`, `critical_up`, `critical_down`, `max_slope`
+    (rise/run fractions: 0.08 = 8 %), `mass`, `load`, `terrain`, `velocity`; `w1`, `w2`,
     … for the penalty rasters; `cost_fn` with registry keys (`tobler`,
     `herzog_vehicle`, `wheeled`, …) to compare functions. Every combination
     is tried (at most 1000). Example:
@@ -679,8 +713,8 @@ Plugins Toolbar*.
 
 The **Interactive LCP (two clicks)** button computes a path on the **active DEM
 layer**: click the origin, then the destination, and the path is drawn and added
-as a memory layer. Use **Interactive LCP settings…** to choose the cost function
-and neighbourhood (defaults: Tobler, 8-neighbour). The graph is cached between
+as a memory layer. Use **Interactive LCP settings…** to choose the cost function,
+the neighbourhood and a maximum slope (defaults: Tobler, 8-neighbour, no limit). The graph is cached between
 clicks and rebuilt only when the DEM or the settings change.
 
 ## 6. Worked examples
@@ -747,7 +781,7 @@ clip to the study area.
 | "… is outside the DEM extent" | The point falls off the DEM. Check it really lies over the DEM (CRS is handled automatically). |
 | Point seems snapped to the DEM edge | Fixed in v0.2.2 — update if older. |
 | QGIS runs out of memory / very slow | DEM too large: clip or *Resample DEM (block mean)*; reduce neighbourhood to 8 or 4. |
-| "… lies in an impassable cell (row …, col …)" | The point (or leg end) is on NoData or a barrier cell. Move it, or enable *Move points in impassable cells to the nearest passable cell* (in LCP, stochastic LCP, LCC, FETE, RSP, direction check, validation and calibration). |
+| "… lies in an impassable cell (row …, col …)" | The point (or leg end) is on NoData or a barrier cell, or all slopes around it are too steep for the cost model (maximum slope, slope table, custom formula). Move it, raise the limit, or enable *Move points in impassable cells to the nearest passable cell* (in LCP, stochastic LCP, LCC, FETE, RSP, direction check, validation and calibration). |
 | "Elevations range from … outside the terrestrial range" | Wrong vertical units (cm, dm, feet) or a wrongly applied scale/offset. Fix the DEM's units. |
 | "… carries a scale factor … does NOT apply it" | Check whether the raw values or the scaled values are metres for your product (GEDTM30 v1.2: raw values are metres). |
 | Stochastic corridor broad and noisy | Several cost functions selected — Tobler is preselected and stays in the mix unless unticked (see the log warning). |
