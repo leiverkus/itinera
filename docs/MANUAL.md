@@ -164,6 +164,11 @@ Literature for every method is in [REFERENCES.md](REFERENCES.md) /
   - The slope between two cells depends on the cell size: a coarse DEM smooths
     short steep steps, a fine or noisy one exaggerates them. Test several values.
     A low limit can leave points without any path.
+  - Fewer neighbours need a higher limit, because a path has fewer directions in
+    which to climb at an angle. In one synthetic test terrain, two points were
+    connected from a limit of 17.5 % with 4 neighbours, 9.1 % with 8 and 6.2 %
+    with 16. In *Sensitivity analysis*, which compares neighbourhoods, a limit can
+    therefore leave only some of them without a path; the log names these.
   - In *Friction cost surface* the limit needs the optional DEM.
   - Python API: `cost_params={"max_slope": 0.2}` (rise/run, 0.2 = 20 %) in
     `build_conductance`, `build_conductance_friction`, `stochastic_lcp` and
