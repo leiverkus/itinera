@@ -31,9 +31,11 @@ class LcpMapTool(QgsMapToolEmitPoint):
         self.rubber = QgsRubberBand(canvas, QgsWkbTypes.LineGeometry)
         self.rubber.setColor(QColor(200, 30, 30))
         self.rubber.setWidth(2)
-        # Configurable cost function + neighbourhood (parity with Processing).
+        # Configurable cost function, neighbourhood and maximum slope (parity
+        # with Processing).
         self.cost_key = "tobler"
         self.neighbours = 8
+        self.max_slope = None                # rise/run; None = no limit
         # Cached graph so the second click does not rebuild the matrix. The key
         # also tracks the settings, so changing them invalidates the cache.
         self._grid = None
@@ -41,11 +43,13 @@ class LcpMapTool(QgsMapToolEmitPoint):
         self._cols = None
         self._built_key = None
 
-    def set_settings(self, cost_key, neighbours):
-        """Update cost function / neighbourhood; invalidate the cached graph."""
-        if (cost_key, neighbours) != (self.cost_key, self.neighbours):
+    def set_settings(self, cost_key, neighbours, max_slope=None):
+        """Update the settings; invalidate the cached graph if they changed."""
+        if (cost_key, neighbours, max_slope) != (
+                self.cost_key, self.neighbours, self.max_slope):
             self.cost_key = cost_key
             self.neighbours = neighbours
+            self.max_slope = max_slope
             self._matrix = None
             self._built_key = None
 
@@ -73,7 +77,8 @@ class LcpMapTool(QgsMapToolEmitPoint):
         self.iface.messageBar().pushWarning("Itinera", msg)
 
     def _ensure_graph(self, dem_layer):
-        key = (dem_layer.source(), self.cost_key, self.neighbours)
+        key = (dem_layer.source(), self.cost_key, self.neighbours,
+               self.max_slope)
         if self._built_key == key and self._matrix is not None:
             return
         # Hard error on a geographic CRS (caught by the caller); softer unit /
@@ -82,7 +87,9 @@ class LcpMapTool(QgsMapToolEmitPoint):
         cost_fn = cf.COST_FUNCTIONS[self.cost_key]
         self._matrix, _, self._cols = build_conductance(
             self._grid.array, self._grid.cellsize, cost_fn,
-            neighbours=self.neighbours)
+            neighbours=self.neighbours,
+            cost_params=({"max_slope": self.max_slope} if self.max_slope
+                         else None))
         self._built_key = key
 
     def canvasReleaseEvent(self, event):

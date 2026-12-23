@@ -11,6 +11,9 @@ become unreachable rather than infinitely cheap. The same holds for the cells a
 knight-style move (16 neighbours) passes over: it crosses two intermediate cells,
 and if either is impassable the edge is dropped, so long edges cannot jump a
 barrier.
+
+An optional maximum slope (``cost_params["max_slope"]``) drops every edge that is
+steeper, uphill or downhill, whatever the cost function.
 """
 
 import warnings
@@ -59,15 +62,44 @@ def _crossed_cells(dr, dc):
     return []
 
 
+def _split_max_slope(cost_params):
+    """Split ``cost_params`` into the cost function's own arguments and the
+    maximum slope (rise/run, None = no limit), which the builders apply."""
+    kwargs = dict(cost_params or {})
+    max_slope = kwargs.pop("max_slope", None)
+    if max_slope is not None and not max_slope > 0:
+        raise ValueError("max_slope must be > 0 (rise/run, 0.2 = 20 %%), "
+                         "not %r" % (max_slope,))
+    return kwargs, max_slope
+
+
+def _not_too_steep(dem, slope, sl_a, mid, dist, max_slope):
+    """True where an edge nowhere exceeds ``max_slope``, uphill or downhill.
+
+    A knight move is judged on both halves: it passes midway between the two
+    cells it crosses, where the elevation is their mean. Judged by its ends
+    alone it could step over a narrow ditch or bank that shorter moves cannot
+    cross.
+    """
+    limit = max_slope * (1.0 + 1e-9)         # rounding must not close an edge
+    if not mid:
+        return np.abs(slope) <= limit
+    z_mid = 0.5 * (dem[mid[0]] + dem[mid[1]])
+    first = (z_mid - dem[sl_a]) / (0.5 * dist)
+    second = 2.0 * slope - first
+    return (np.abs(first) <= limit) & (np.abs(second) <= limit)
+
+
 def _edge_blocks(rows, cols, cellsize, neighbours, blocked):
-    """Yield (a_idx, b_idx, sl_a, sl_b, dist, open_) for each neighbour offset.
+    """Yield (a_idx, b_idx, sl_a, sl_b, dist, open_, mid) per neighbour offset.
 
     Shared scaffolding for the conductance builders. ``a_idx``/``b_idx`` are the
     flat node-index arrays for the two ends of every edge in the block; ``sl_a``
     /``sl_b`` are the matching ``(slice, slice)`` tuples so callers can slice
     their own rasters (DEM, friction, NoData mask); ``dist`` is the edge length
     in metres. ``open_`` is True where neither end nor any cell the edge crosses
-    is impassable in the bool raster ``blocked``.
+    is impassable in the bool raster ``blocked``. ``mid`` lists the slice tuples
+    of the cells the edge crosses (two for a knight move, else none).
     """
     if neighbours not in _OFFSETS:
         raise ValueError("neighbours must be one of 4, 8, 16")
@@ -82,11 +114,13 @@ def _edge_blocks(rows, cols, cellsize, neighbours, blocked):
         sl_b = (slice(r0 + dr, r1 + dr), slice(c0 + dc, c1 + dc))
 
         open_ = ~(blocked[sl_a] | blocked[sl_b])
-        for mr, mc in _crossed_cells(dr, dc):
-            open_ &= ~blocked[r0 + mr:r1 + mr, c0 + mc:c1 + mc]
+        mid = [(slice(r0 + mr, r1 + mr), slice(c0 + mc, c1 + mc))
+               for mr, mc in _crossed_cells(dr, dc)]
+        for sl_m in mid:
+            open_ &= ~blocked[sl_m]
 
         dist = cellsize * np.hypot(dr, dc)
-        yield idx[sl_a], idx[sl_b], sl_a, sl_b, dist, open_
+        yield idx[sl_a], idx[sl_b], sl_a, sl_b, dist, open_, mid
 
 
 def build_conductance(dem, cellsize, cost_fn, neighbours=8, nodata_mask=None,
@@ -109,11 +143,16 @@ def build_conductance(dem, cellsize, cost_fn, neighbours=8, nodata_mask=None,
     cost_params : optional dict of extra keyword arguments forwarded to
         ``cost_fn`` (e.g. Pandolf's ``mass``/``load``/``terrain``). Functions
         that do not use them ignore the dict (they accept ``**_``).
+        One key is for the builder itself and works with every cost function:
+        ``max_slope`` (rise/run, 0.2 = 20 %) drops all edges steeper than that,
+        uphill or downhill. It limits the slope along the move, so a steep
+        hillside can still be crossed along the contour. Without the key there
+        is no limit.
     """
     _validate_cellsize(cellsize)
     rows, cols = dem.shape
     n = rows * cols
-    cost_kwargs = cost_params or {}
+    cost_kwargs, max_slope = _split_max_slope(cost_params)
 
     if nodata_mask is None:
         nodata_mask = ~np.isfinite(dem)
@@ -126,9 +165,11 @@ def build_conductance(dem, cellsize, cost_fn, neighbours=8, nodata_mask=None,
 
     src_all, dst_all, w_all = [], [], []
 
-    for a_idx, b_idx, sl_a, sl_b, dist, open_ in _edge_blocks(
+    for a_idx, b_idx, sl_a, sl_b, dist, open_, mid in _edge_blocks(
             rows, cols, cellsize, neighbours, blocked):
         slope = (dem[sl_b] - dem[sl_a]) / dist   # directional slope A -> B
+        if max_slope is not None:
+            open_ &= _not_too_steep(dem, slope, sl_a, mid, dist, max_slope)
         slope[~open_] = np.nan       # cost_fn must not judge dropped edges
         cost = cost_fn(slope, dist, **cost_kwargs)
 
@@ -177,6 +218,8 @@ def build_conductance_friction(friction, cellsize, neighbours=8,
     friction_nodata_mask : optional bool 2D ndarray, True where invalid
     cost_params : optional dict of extra keyword arguments forwarded to
         ``cost_fn`` (e.g. Pandolf's ``mass``/``load``/``terrain``).
+        ``max_slope`` drops steeper edges, see :func:`build_conductance`; it
+        needs a ``dem``.
 
     Returns
     -------
@@ -185,13 +228,15 @@ def build_conductance_friction(friction, cellsize, neighbours=8,
     _validate_cellsize(cellsize)
     rows, cols = friction.shape
     n = rows * cols
-    cost_kwargs = cost_params or {}
+    cost_kwargs, max_slope = _split_max_slope(cost_params)
 
     if dem is not None:
         if dem.shape != friction.shape:
             raise ValueError("dem and friction must have the same shape")
         if cost_fn is None:
             raise ValueError("cost_fn is required when a dem is supplied")
+    elif max_slope is not None:
+        raise ValueError("max_slope needs a dem: friction alone has no slope")
 
     # Non-positive or non-finite friction is impassable (edge dropped).
     if friction_nodata_mask is None:
@@ -202,7 +247,7 @@ def build_conductance_friction(friction, cellsize, neighbours=8,
 
     src_all, dst_all, w_all = [], [], []
 
-    for a_idx, b_idx, sl_a, sl_b, dist, open_ in _edge_blocks(
+    for a_idx, b_idx, sl_a, sl_b, dist, open_, mid in _edge_blocks(
             rows, cols, cellsize, neighbours, blocked):
         fric = 0.5 * (friction[sl_a] + friction[sl_b])
 
@@ -210,6 +255,8 @@ def build_conductance_friction(friction, cellsize, neighbours=8,
             cost = fric * dist
         else:
             slope = (dem[sl_b] - dem[sl_a]) / dist
+            if max_slope is not None:
+                open_ &= _not_too_steep(dem, slope, sl_a, mid, dist, max_slope)
             slope[~open_] = np.nan   # cost_fn must not judge dropped edges
             cost = fric * cost_fn(slope, dist, **cost_kwargs)
 

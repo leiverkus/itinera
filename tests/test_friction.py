@@ -5,7 +5,9 @@ import numpy as np
 import pytest
 
 from core import cost_functions as cf
-from core.conductance import build_conductance_friction, rowcol_to_node
+from core.conductance import (
+    build_conductance, build_conductance_friction, rowcol_to_node,
+)
 from core.lcp import least_cost_path
 
 
@@ -65,3 +67,16 @@ def test_long_edges_do_not_jump_barriers(with_dem):
         m, _, _ = build_conductance_friction(
             np.ones((2, 3)), 10.0, neighbours=16, **kw)
         assert least_cost_path(m, 0, 5)[0] == []
+
+
+def test_max_slope_applies_with_a_dem_and_needs_one(slope_dem, cellsize):
+    ones = np.ones_like(slope_dem)
+    params = {"max_slope": 0.4}
+    m = build_conductance_friction(
+        ones, cellsize, 16, dem=slope_dem, cost_fn=cf.tobler,
+        cost_params=params)[0]
+    want = build_conductance(slope_dem, cellsize, cf.tobler, 16,
+                             cost_params=params)[0]
+    assert abs(m - want).max() < 1e-12 and m.nnz == want.nnz
+    with pytest.raises(ValueError, match="needs a dem"):
+        build_conductance_friction(ones, cellsize, cost_params=params)

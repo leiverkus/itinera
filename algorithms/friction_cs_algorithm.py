@@ -14,7 +14,7 @@ from ._raster_params import (
     load_aligned_raster, load_metric_grid, warn_if_large,
 )
 from ._points import make_transform, source_to_nodes
-from ._cost_params import add_cost_params, read_cost_params
+from ._cost_params import MAX_SLOPE, add_cost_params, read_cost_params
 
 
 class FrictionCostSurfaceAlgorithm(QgsProcessingAlgorithm):
@@ -71,6 +71,10 @@ class FrictionCostSurfaceAlgorithm(QgsProcessingAlgorithm):
                 dem_layer, grid, fric_layer.crs(), "DEM")
             cost_fn = cf.COST_FUNCTIONS[cf.COST_FUNCTION_KEYS[fn_idx]]
             cost_params = read_cost_params(self, parameters, context)
+        elif self.parameterAsDouble(parameters, MAX_SLOPE, context) > 0:
+            feedback.pushWarning(
+                "The maximum slope is ignored: without a DEM there are no "
+                "slopes.")
 
         warn_if_large(grid, nb, feedback)
         feedback.pushInfo("Building conductance matrix …")

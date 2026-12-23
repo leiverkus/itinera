@@ -239,8 +239,9 @@ class StochasticLcpAlgorithm(QgsProcessingAlgorithm):
 
         # Passability from the unperturbed DEM + barriers (NoData and barrier
         # cells are the same in every realisation; DEM error does not add
-        # NoData). Random edge-dropping can still cut a point off in a given
-        # realisation, which then simply contributes no path.
+        # NoData). Random edge-dropping, or DEM error with a maximum slope, can
+        # still cut a point off in a given realisation, which then contributes
+        # no path; a warning below counts these.
         base = build_conductance(
             grid.array, grid.cellsize, cost_fn, neighbours=nb,
             multiplier=multiplier, cost_params=cost_params)[0]
@@ -313,6 +314,12 @@ class StochasticLcpAlgorithm(QgsProcessingAlgorithm):
             feedback.pushWarning(
                 "Did not converge within %d iterations (last %s = %.4f)."
                 % (n_iter, metric_label, diag["metric"]))
+        if diag["n_no_path"]:
+            feedback.pushWarning(
+                "%d of %d path searches found no path, because the random "
+                "errors, a barrier or a slope limit closed every way. They "
+                "count as realisations without traversal and lower the "
+                "probabilities." % (diag["n_no_path"], diag["n_paths"]))
         feedback.setProgress(100)
 
         grid.write_like(out_path, prob.reshape(grid.rows, grid.cols))

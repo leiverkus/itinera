@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
 """User cost formulas: safe parsing (no eval), validation, registry use."""
 
+import re
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -51,8 +54,49 @@ def test_registry_entry_via_cost_params(slope_dem, cellsize):
         cf.custom_formula(S, 10.0)
 
 
+@pytest.mark.parametrize("text, limits, symmetric", [
+    ("where(abs(s) < 0.2, 1 + 10*s**2, -1) * d", (-0.2, 0.2), True),  # manual
+    ("where(abs(s) > 0.2, 1/0, 1) * d", (-0.2, 0.2), True),
+    ("where(s > 0.12, -1, where(s < -0.3, -1, 1)) * d", (-0.3, 0.12), False),
+    ("d / (0.2 - abs(s))", (-0.2, 0.2), True),
+])
+def test_cut_off_within_the_checked_range(text, limits, symmetric):
+    fn = parse_cost_formula(text)
+    low, high = limits
+    inside = np.array([low + 0.01, 0.0, high - 0.01])
+    outside = np.array([low - 0.01, high + 0.01, -0.9, 0.9])
+    assert np.all(fn(inside, 10.0) > 0)
+    assert np.all(np.isnan(fn(outside, 10.0)))
+    assert is_symmetric_formula(fn) is symmetric
+
+
+@pytest.mark.parametrize("bad, message", [
+    ("where(abs(s) < 0.02, -1, 1) * d", "level ground"),
+    ("where(abs(s - 0.1) < 0.02, -1, 1) * d", "but again at 13 %"),
+    ("where(abs(s + 0.1) < 0.02, -1, 1) * d", "but again at -13 %"),
+    ("(1 + 10*s) * d", "falls to zero at a slope of -10 %"),
+    ("(0.3 - s) * d", "falls to zero at a slope of 30 %"),
+    ("where(abs(s) < 0.2, 100/d, -1)", "edge length"),
+])
+def test_mistakes_are_not_taken_for_a_cut_off(bad, message):
+    with pytest.raises(FormulaError, match=message):
+        parse_cost_formula(bad)
+
+
+def test_manual_examples_are_accepted():
+    """Every formula the manual gives as an example must work."""
+    manual = Path(__file__).parents[1] / "docs" / "MANUAL.md"
+    text = manual.read_text(encoding="utf-8")
+    part = text.split("**Custom formula** lets you", 1)[1]
+    part = part.split("Allowed: numbers", 1)[0]
+    examples = re.findall(r"^\s*- `([^`]+)`", part, flags=re.M)
+    assert len(examples) >= 3
+    for example in examples:
+        parse_cost_formula(example)
+
+
 def test_steep_slopes_may_be_impassable(slope_dem, cellsize):
-    """A hard cut-off beyond +-50 % is allowed; those edges are dropped."""
+    """A cut-off beyond the checked +-50 % works too; those edges are dropped."""
     fn = parse_cost_formula("where(abs(s) < 0.6, 1, -1) * d")
     assert np.isnan(fn(np.array([0.7]), 10.0)[0])
     dem = slope_dem * 20.0                     # 100 m per 10 m row: too steep
