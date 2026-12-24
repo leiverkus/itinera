@@ -329,3 +329,11 @@ def test_calibration(world):
     with pytest.raises(QgsProcessingException, match="marking training legs"):
         world.run("calibratecostmodel", SET_FIELD="set", TRAIN_VALUE=" ",
                   GRID="cost_fn = tobler, minetti", **legs)
+
+
+def test_wrong_currents_stop_the_tool(world, monkeypatch):
+    from itinera.core import circuit
+    monkeypatch.setattr(circuit, "_BALANCED", -1.0)
+    with pytest.raises(QgsProcessingException, match="Circuit current density"):
+        world.run("circuitcurrentdensity", DEM=world.dem, SOURCE=world.origin,
+                  TARGET=world.dest, OUTPUT="tif")

@@ -29,7 +29,9 @@ from .corridor import corridor, corridor_band
 from .fete import fete
 from .accessibility import accessibility
 from .rsp import rsp_passages, RspNumericalError
-from .circuit import current_density, restoration_score
+from .circuit import (
+    CircuitNumericalError, current_density, restoration_score,
+)
 from .multicriteria import composite_friction, describe_layer
 from .validation import (
     pdi, buffer_overlap, mean_pairwise_overlap, path_length, join_line_parts,
@@ -103,7 +105,7 @@ __all__ = [
     # randomized shortest paths
     "rsp_passages", "RspNumericalError",
     # circuit theory
-    "current_density", "restoration_score",
+    "current_density", "restoration_score", "CircuitNumericalError",
     # multi-criteria
     "composite_friction", "describe_layer",
     # validation

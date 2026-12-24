@@ -5,7 +5,10 @@ import numpy as np
 import pytest
 
 from core.conductance import build_conductance_friction, rowcol_to_node
-from core.circuit import current_density, restoration_score
+from core import circuit, linear_algebra, rsp
+from core.circuit import (
+    CircuitNumericalError, current_density, restoration_score,
+)
 
 
 def _wall_with_gap(size=21, gap_row=None):
@@ -205,3 +208,40 @@ def test_current_stays_in_components_with_source_and_target():
     current, _ = current_density(m, [0, 4], [34])
     grid = current.reshape(5, 7)
     assert np.all(grid[:, :4] == 0.0) and grid[:, 4:].max() == 1.0
+
+
+class _WrongSolver:
+    """Stands for splu on a computer whose BLAS solves triangular systems wrongly."""
+
+    def __init__(self, a, **_):
+        self.lu = _splu(a)
+
+    def solve(self, b, **_):
+        x = self.lu.solve(b)
+        x[::7] *= 1.01
+        return x
+
+
+_splu = circuit.splu
+
+
+def test_wrong_currents_are_not_returned(monkeypatch):
+    m, _, _ = build_conductance_friction(np.ones((9, 9)), 10.0)
+    monkeypatch.setattr(circuit, "splu", _WrongSolver)
+    with pytest.raises(CircuitNumericalError, match="contrasts"):
+        current_density(m, 0, 80)
+
+
+def test_a_broken_blas_is_named(monkeypatch):
+    assert not linear_algebra.blas_is_broken()
+    monkeypatch.setattr(linear_algebra, "dtrsm", lambda alpha, a, b, **_: b)
+    assert linear_algebra.blas_is_broken()
+    for error in (CircuitNumericalError, rsp.RspNumericalError):
+        assert "OPENBLAS_CORETYPE" in str(error())
+
+
+def test_strong_contrasts_still_work():
+    friction = np.ones((40, 40))
+    friction[:, 20] = 1e9
+    m, _, _ = build_conductance_friction(friction, 10.0)
+    assert current_density(m, 0, 1599)[0].max() == 1.0

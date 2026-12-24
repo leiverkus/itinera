@@ -29,6 +29,20 @@ from scipy.sparse.linalg import splu
 from scipy.ndimage import minimum_filter
 
 from .lcp import accumulated_cost
+from .linear_algebra import BROKEN_BLAS, blas_is_broken
+
+# Largest accepted error of the current balance at a node; the total current is 1.
+_BALANCED = 1e-6
+
+
+class CircuitNumericalError(ArithmeticError):
+    """The currents do not add up, so the current map would be wrong."""
+
+    def __init__(self):
+        super().__init__("Circuit current density: " + (
+            BROKEN_BLAS if blas_is_broken() else
+            "the currents cannot be computed reliably. Reduce extreme cost "
+            "contrasts between neighbouring cells") + ".")
 
 
 def _symmetric_conductance(matrix):
@@ -57,6 +71,11 @@ def current_density(matrix, sources, targets, *, corridor_tolerance=None,
     -------
     ``(current, n_cells)`` — ``current[i]`` normalised to [0, 1] — or
     ``(current, n_cells, pinch)`` when ``corridor_tolerance`` is given.
+
+    Raises
+    ------
+    CircuitNumericalError
+        If the currents flowing into and out of a cell do not balance.
     """
     n = matrix.shape[0]
     sources = ([int(sources)] if np.isscalar(sources)
@@ -118,7 +137,12 @@ def current_density(matrix, sources, targets, *, corridor_tolerance=None,
     v[free] = v_free
 
     coo = gs.tocoo()
-    edge_current = coo.data * np.abs(v[coo.row] - v[coo.col])
+    edge_current = coo.data * (v[coo.row] - v[coo.col])
+    # Kirchhoff: apart from what is injected, as much flows out as in.
+    balance = np.bincount(coo.row, edge_current, minlength=idx.size)[free] - b
+    if not np.max(np.abs(balance)) <= _BALANCED:
+        raise CircuitNumericalError()
+    edge_current = np.abs(edge_current)
     cur_local = np.zeros(idx.size)
     np.add.at(cur_local, coo.row, edge_current)
     cur_local *= 0.5                              # McRae node current = 1/2 sum|I|

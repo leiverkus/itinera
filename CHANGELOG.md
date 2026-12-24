@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Circuit current density could be wrong without a message** on computers whose linear
+  algebra library is faulty. This is known of OpenBLAS 0.3.20, which Ubuntu 22.04
+  installs, on newer Intel Xeon processors with AVX-512. The tool now checks that the
+  currents balance and stops with an error if they do not. Please repeat runs made on
+  such a computer. Windows, macOS and other Linux systems are not known to be affected.
+- **Randomized shortest paths** already stopped there, but blamed theta. Both tools now
+  name the library and a remedy.
+
 ## [0.22.0] - 2026-12-24
 
 ### Changed

@@ -70,6 +70,7 @@ REQUIRED = {
     "block_reduce_mean": "dem factor",
 }
 OTHER = {"COST_FUNCTIONS", "MIN_PLAUSIBLE_CELLSIZE", "RspNumericalError",
+         "CircuitNumericalError",
          "FormulaError", "SlopeTableError", "CalibrationError"}
 
 

@@ -801,6 +801,7 @@ clip to the study area.
 | "… several parts that do not join end to start" | A multipart line has gaps, or its parts are in the wrong order or direction. Merge them (*Merge lines*) or split the feature (*Multipart to singleparts*). Up to v0.19.1 only the first part was used, without notice. |
 | "Leg(s) … cannot be used on every DEM" | These legs fall outside, or on NoData of, one of the alternative DEMs; they are left out of the whole run. |
 | "The best candidate is first … in only …% of the DEM variants" | The ranking depends on the elevation model; read the candidates near the top as equally good. |
+| "the linear algebra library (BLAS) … computes wrong results" (circuit current density, RSP) | A fault outside Itinera, known of OpenBLAS 0.3.20 (Ubuntu 22.04) on newer Intel Xeon processors. Update OpenBLAS, or start QGIS with `OPENBLAS_CORETYPE=Haswell qgis`. |
 | "The simulated error raises the mean slope by …" | The RMSE is high or the range short for this DEM; check both against its stated accuracy. |
 
 ---
