@@ -36,7 +36,7 @@ _BALANCED = 1e-6
 
 
 class CircuitNumericalError(ArithmeticError):
-    """The currents do not add up, so the current map would be wrong."""
+    """The system cannot be solved, or the currents found do not add up."""
 
     def __init__(self):
         super().__init__("Circuit current density: " + (
@@ -75,7 +75,8 @@ def current_density(matrix, sources, targets, *, corridor_tolerance=None,
     Raises
     ------
     CircuitNumericalError
-        If the currents flowing into and out of a cell do not balance.
+        If the currents cannot be computed, or those flowing into and out of a
+        cell do not balance.
     """
     n = matrix.shape[0]
     sources = ([int(sources)] if np.isscalar(sources)
@@ -131,7 +132,10 @@ def current_density(matrix, sources, targets, *, corridor_tolerance=None,
     lap_free = lap[free][:, free].tocsc()
     if progress is not None:
         progress(0.5)
-    v_free = splu(lap_free).solve(b)             # grounded Laplacian is SPD
+    try:
+        v_free = splu(lap_free).solve(b)         # grounded Laplacian is SPD
+    except RuntimeError as exc:                  # singular after rounding
+        raise CircuitNumericalError() from exc
 
     v = np.zeros(idx.size)                        # targets stay at 0 V
     v[free] = v_free

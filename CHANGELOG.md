@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Stochastic paths with several cost functions** no longer depend on their order. The
+  tool judged origin and destinations by the first function only. If that one closes all
+  slopes around a point, e.g. a custom formula with a limit, the run stopped or left the
+  destination out although other functions could use it. A point is now refused only if
+  none of the functions can use it; searches without a path are counted as before.
+- **Circuit current density** gives the message about extreme cost contrasts also when
+  the system of equations cannot be solved at all, instead of a technical error.
+
 ## [0.22.1] - 2026-12-24
 
 Includes the changes of 0.22.0, which was tagged but not published.

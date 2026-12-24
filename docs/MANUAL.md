@@ -349,10 +349,12 @@ run from the Toolbox, the graphical modeller, the Python console, or
   cannot give. With many iterations this layer gets large.
 - **Points in impassable cells**: as in *Least-cost path* — reported, and
   optionally moved to the nearest passable cell (logged). Passability is taken
-  from the unperturbed DEM and barrier raster; a destination that cannot be
-  used is skipped with a warning, and `dest_id` in the path layer keeps the
-  destination's original position. Random edge-dropping, or DEM error together
-  with a maximum slope, can still isolate a point in single realisations. These
+  from the unperturbed DEM and barrier raster. With several cost functions a
+  point is usable if at least one of them (with a weight above 0) can use it. A
+  destination that cannot be used is skipped with a warning, and `dest_id` in the
+  path layer keeps the destination's original position. A cost function with a
+  slope limit, random edge-dropping, or DEM error together with a maximum slope
+  can still isolate a point in single realisations. These
   contribute no path and lower the probabilities; the log says how many searches
   found none (Python API: `n_no_path` in the diagnostics).
 - **Several cost functions = a mixture.** *Tobler* is preselected. If you tick

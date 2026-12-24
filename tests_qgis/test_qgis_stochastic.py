@@ -3,7 +3,7 @@
 
 import numpy as np
 import pytest
-from conftest import CELL, N, X0, Y0, Feedback
+from conftest import CELL, N, X0, Y0, Feedback, xy
 from qgis.core import QgsProcessingException
 
 MEMORY = "memory:"
@@ -106,3 +106,34 @@ def test_cancel(world, base):
     with pytest.raises(QgsProcessingException, match="ancel"):
         processing.run("itinera:stochasticlcp", dict(base, OUTPUT=world.path()),
                        feedback=log)
+
+
+@pytest.fixture
+def steep_start(world):
+    """Between the first two cells the slope is 100 %: open to Tobler (0), closed to
+    the formula (11)."""
+    return dict(
+        DEM=world.raster(np.array([[0, CELL, CELL, CELL, CELL]])),
+        ORIGIN=world.points(xy(CELL / 2, CELL / 2)),
+        DEST=world.points(xy(4.5 * CELL, CELL / 2)),
+        COST_FORMULA="where(abs(s) < 0.2, 1, -1) * d", N_ITER=20, SEED=1,
+        OUTPUT="tif", PATHS=MEMORY)
+
+
+@pytest.mark.parametrize("functions", [[0, 11], [11, 0]])
+@pytest.mark.parametrize("back", [False, True])
+def test_order_of_cost_functions_does_not_matter(
+        world, steep_start, functions, back):
+    if back:
+        steep_start.update(ORIGIN=steep_start["DEST"], DEST=steep_start["ORIGIN"])
+    r = world.run("stochasticlcp", COST_FN=functions, **steep_start)
+    found = len(r.rows("PATHS"))
+    assert 0 < found < 20 and r.raster().max() == pytest.approx(found / 20)
+    assert r.log.warned("%d of 20 path searches" % (20 - found))
+
+
+@pytest.mark.parametrize("functions, weights", [([0, 11], "0,1"), ([11, 0], "1,0")])
+def test_point_that_no_drawn_function_can_use(world, steep_start, functions, weights):
+    with pytest.raises(QgsProcessingException, match="impassable"):
+        world.run("stochasticlcp", COST_FN=functions, COST_WEIGHTS=weights,
+                  **steep_start)

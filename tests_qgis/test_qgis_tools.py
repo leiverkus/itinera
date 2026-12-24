@@ -337,3 +337,11 @@ def test_wrong_currents_stop_the_tool(world, monkeypatch):
     with pytest.raises(QgsProcessingException, match="Circuit current density"):
         world.run("circuitcurrentdensity", DEM=world.dem, SOURCE=world.origin,
                   TARGET=world.dest, OUTPUT="tif")
+
+
+def test_contrasts_beyond_floating_point_stop_the_circuit_tool(world):
+    with pytest.raises(QgsProcessingException, match="extreme cost contrasts"):
+        world.run("circuitcurrentdensity", DEM=world.raster(np.zeros((1, 3))),
+                  MULTIPLIER=world.raster([[1e-18, 1e-18, 2]]),
+                  SOURCE=world.points(xy(CELL / 2, CELL / 2)),
+                  TARGET=world.points(xy(2.5 * CELL, CELL / 2)), OUTPUT="tif")

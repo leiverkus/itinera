@@ -245,3 +245,10 @@ def test_strong_contrasts_still_work():
     friction[:, 20] = 1e9
     m, _, _ = build_conductance_friction(friction, 10.0)
     assert current_density(m, 0, 1599)[0].max() == 1.0
+
+
+def test_contrasts_beyond_floating_point_are_reported():
+    # Rounding makes the first two of three cells look cut off from the target.
+    m, _, _ = build_conductance_friction(np.array([[1e-18, 1e-18, 2.0]]), 10.0)
+    with pytest.raises(CircuitNumericalError, match="contrasts"):
+        current_density(m, 0, 2)
