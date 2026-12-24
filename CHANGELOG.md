@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.1] - 2026-12-24
+
+Includes the changes of 0.22.0, which was tagged but not published.
+
+### Fixed
+
+- **Circuit current density could be wrong without a message** on computers whose linear
+  algebra library is faulty. This is known of OpenBLAS 0.3.20, which Ubuntu 22.04
+  installs, on newer Intel Xeon processors with AVX-512. The tool now checks that the
+  currents balance and stops with an error if they do not. Please repeat runs made on
+  such a computer. Windows, macOS and other Linux systems are not known to be affected.
+- **Randomized shortest paths** already stopped there, but blamed theta. Both tools now
+  name the library and a remedy.
+
 ## [0.22.0] - 2026-12-24
 
 ### Changed
@@ -1031,7 +1045,8 @@ external pip dependencies.
 - Packaged pytest suite for the GUI-free `core/` layer plus a CI workflow.
 - MIT licence.
 
-[Unreleased]: https://github.com/leiverkus/itinera/compare/v0.22.0...HEAD
+[Unreleased]: https://github.com/leiverkus/itinera/compare/v0.22.1...HEAD
+[0.22.1]: https://github.com/leiverkus/itinera/compare/v0.22.0...v0.22.1
 [0.22.0]: https://github.com/leiverkus/itinera/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/leiverkus/itinera/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/leiverkus/itinera/compare/v0.19.1...v0.20.0

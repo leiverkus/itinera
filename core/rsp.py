@@ -73,6 +73,7 @@ from scipy.sparse import csr_matrix, identity
 from scipy.sparse.linalg import splu
 
 from .lcp import accumulated_cost
+from .linear_algebra import BROKEN_BLAS, blas_is_broken
 
 # Scaled values below this count as unresolved and trigger another rescaling.
 # Far above the underflow limit (~1e-308), so products of two solves are safe.
@@ -98,11 +99,12 @@ class RspNumericalError(ArithmeticError):
     """
 
     def __init__(self, detail="the path weights cannot be represented"):
-        super().__init__(
-            "RSP: the destination is reachable, but the result cannot be "
+        super().__init__("RSP: " + (
+            BROKEN_BLAS + "." if blas_is_broken() else
+            "the destination is reachable, but the result cannot be "
             "computed reliably at this theta (%s). Use a different theta, "
             "reduce extreme cost contrasts between neighbouring cells, or use "
-            "the least-cost path tool for the deterministic limit." % detail)
+            "the least-cost path tool for the deterministic limit." % detail))
 
 
 def _reference_walk(matrix, normalize):

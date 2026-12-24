@@ -69,14 +69,18 @@ can overwrite the master password in the keychain.
 
 ```bash
 git commit -am "Release vX.Y.Z"
-git tag -a vX.Y.Z -m "Itinera vX.Y.Z"
 git push origin main
+```
+
+Wait until the *tests* workflow is green, then tag:
+
+```bash
+git tag -a vX.Y.Z -m "Itinera vX.Y.Z"
 git push origin vX.Y.Z
 ```
 
 Check `git status` first: `commit -a` takes every changed tracked file. Push
-the one tag rather than `--tags`, which would send all local tags. Wait until
-the *tests* workflow is green.
+the one tag rather than `--tags`, which would send all local tags.
 
 ## 4. Build the plugin zip
 

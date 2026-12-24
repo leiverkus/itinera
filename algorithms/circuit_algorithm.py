@@ -7,11 +7,13 @@ from qgis.core import (
     QgsProcessingAlgorithm, QgsProcessingParameterRasterLayer,
     QgsProcessingParameterFeatureSource, QgsProcessingParameterEnum,
     QgsProcessingParameterNumber, QgsProcessingParameterRasterDestination,
-    QgsProcessing,
+    QgsProcessing, QgsProcessingException,
 )
 
 from ..core.conductance import build_conductance
-from ..core.circuit import current_density, restoration_score
+from ..core.circuit import (
+    CircuitNumericalError, current_density, restoration_score,
+)
 from ..core import cost_functions as cf
 from ._raster_params import (
     load_aligned_raster, load_metric_grid, warn_if_large,
@@ -116,18 +118,17 @@ class CircuitCurrentAlgorithm(QgsProcessingAlgorithm):
 
         want_pinch = tol > 0 and bool(pinch_path)
         feedback.pushInfo("Solving circuit current density (symmetrised) …")
-        if tol > 0:
-            current, _, pinch = current_density(
-                matrix, sources, targets, corridor_tolerance=tol,
-                progress=progress)
-        else:
-            current, _ = current_density(
-                matrix, sources, targets, progress=progress)
-            pinch = None
+        try:
+            current, _, *pinch = current_density(
+                matrix, sources, targets, progress=progress,
+                corridor_tolerance=tol if tol > 0 else None)
+        except CircuitNumericalError as exc:
+            raise QgsProcessingException(str(exc))
 
         grid.write_like(out_path, current.reshape(grid.rows, grid.cols))
         outputs = {self.OUTPUT: out_path}
         if want_pinch:
+            [pinch] = pinch
             if not pinch.any():
                 feedback.pushWarning(
                     "The pinch-point surface is empty: no least-cost corridor "
