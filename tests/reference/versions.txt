@@ -1,0 +1,6 @@
+R version 4.6.2 (2026-10-29)
+leastcostpath 2.0.13
+movecost 3.1.1
+terra 1.9.67
+sf 1.1.4
+igraph 2.3.4
