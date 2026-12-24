@@ -9,9 +9,13 @@ the QGIS plugin it is the private ``core`` package.
 Note: ``raster_io`` (GDAL) is intentionally NOT re-exported here, so importing
 this package never pulls in ``osgeo``. The plugin imports ``raster_io`` directly
 where it needs raster I/O.
+
+Conventions of the public functions: optional arguments must be named, and a cost
+function is given as a function or by its name in ``COST_FUNCTIONS``.
 """
 
 from .cost_functions import (
+    COST_FUNCTIONS,
     tobler, tobler_offpath, herzog, naismith, llobera_sluckin,
     irmischer_clarke, minetti, pandolf, wheeled, pack_animal,
     herzog_vehicle, custom_formula, slope_table,
@@ -59,8 +63,31 @@ from .snap import passable_nodes, snap_to_passable
 from .memory import estimate_conductance_bytes, format_bytes
 from .resample import block_reduce_mean
 
+
+def _version():
+    """The release number: of the installed library, or of the plugin."""
+    if __name__ == "itinera":
+        from importlib.metadata import PackageNotFoundError, version
+        try:
+            return version("itinera")
+        except PackageNotFoundError:          # copied, not installed
+            return "unknown"
+    import os
+    manifest = os.path.join(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__))), "metadata.txt")
+    try:
+        with open(manifest, encoding="utf-8") as fh:
+            return next(line.split("=", 1)[1].strip() for line in fh
+                        if line.startswith("version="))
+    except (OSError, StopIteration):
+        return "unknown"
+
+
+__version__ = _version()
+
 __all__ = [
     # cost functions
+    "COST_FUNCTIONS",
     "tobler", "tobler_offpath", "herzog", "naismith", "llobera_sluckin",
     "irmischer_clarke", "minetti", "pandolf", "wheeled", "pack_animal",
     "herzog_vehicle", "custom_formula", "slope_table",

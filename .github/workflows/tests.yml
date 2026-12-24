@@ -1,7 +1,7 @@
-name: core tests
+name: tests
 
-# Runs the GUI-free core/ test suite. These tests never import qgis/osgeo/PyQt,
-# so they run on a plain Python image with only numpy/scipy/pytest installed.
+# `test` runs the GUI-free core/ suite. It never imports qgis/osgeo/PyQt, so a plain
+# Python image with numpy/scipy/pytest is enough. `qgis` runs the plugin inside QGIS.
 
 on:
   push:
@@ -23,11 +23,15 @@ jobs:
   test:
     # Pinned: ubuntu-latest (26.04) no longer provides Python 3.9, which
     # QGIS 3.28 LTR still ships, so the oldest supported Python must stay tested.
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        os: ["ubuntu-24.04"]
         python-version: ["3.9", "3.12"]
+        include:
+          - os: windows-latest
+            python-version: "3.12"
     steps:
       - uses: actions/checkout@v6
       - name: Set up Python ${{ matrix.python-version }}
@@ -40,3 +44,18 @@ jobs:
           pip install -r requirements-dev.txt
       - name: Run core/ tests
         run: pytest
+
+  qgis:
+    runs-on: ubuntu-24.04
+    # Official QGIS images: the oldest supported version, the current long-term
+    # release and the current release (QGIS 4, Qt6).
+    container: qgis/qgis:${{ matrix.qgis }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        qgis: ["final-3_28_15", "ltr", "stable"]
+    steps:
+      - uses: actions/checkout@v6
+      - name: Run the plugin tests in QGIS
+        run: bash tests_qgis/run.sh

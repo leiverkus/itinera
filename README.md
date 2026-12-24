@@ -1,6 +1,6 @@
 # Itinera – Least-Cost Pathways
 
-[![core tests](https://github.com/leiverkus/itinera/actions/workflows/tests.yml/badge.svg)](https://github.com/leiverkus/itinera/actions/workflows/tests.yml)
+[![tests](https://github.com/leiverkus/itinera/actions/workflows/tests.yml/badge.svg)](https://github.com/leiverkus/itinera/actions/workflows/tests.yml)
 [![release](https://img.shields.io/badge/release-v0.21.0-2ea44f)](https://github.com/leiverkus/itinera/releases)
 [![QGIS Plugin Repository](https://img.shields.io/badge/QGIS%20Plugin%20Repository-itinera-589632?logo=qgis&logoColor=white)](https://plugins.qgis.org/plugins/itinera/)
 [![PyPI](https://img.shields.io/pypi/v/itinera?logo=pypi&logoColor=white&label=PyPI)](https://pypi.org/project/itinera/)
@@ -17,8 +17,9 @@ validation (Path Deviation Index, buffer overlap, batch validation against
 known routes) and cost-model calibration for QGIS — built for archaeological
 movement modelling.
 
-No external pip packages required: the numerics use **numpy** and **scipy**,
-both bundled with QGIS. Raster I/O uses **GDAL** (also bundled).
+No external pip packages required: the numerics use **numpy** and **scipy**, raster
+I/O uses **GDAL**. On Windows and macOS QGIS brings all three along. The QGIS packages
+of Debian and Ubuntu do not include scipy (`sudo apt install python3-scipy`).
 
 ## What's inside
 
@@ -210,8 +211,21 @@ pytest
 
 It gates on the project invariants — the conductance matrix stays asymmetric,
 edge/path costs are finite and positive, friction-only surfaces are symmetric,
-and the corridor's transpose contract holds. CI runs the same suite
-(`.github/workflows/tests.yml`).
+and the corridor's transpose contract holds. It also compares Itinera with the R
+packages `leastcostpath` and `movecost`: with the same cost function, all three give
+the same costs and the same paths ([details and known
+differences](https://github.com/leiverkus/itinera/blob/main/tests/reference/README.md)).
+
+A second suite, `tests_qgis/`, runs every tool, the map tool and its settings dialog
+inside QGIS 3.28, the long-term release and the current release. It needs Docker:
+
+```bash
+scripts/test-qgis.sh ltr
+```
+
+CI runs both suites (`.github/workflows/tests.yml`). See
+[CONTRIBUTING](https://github.com/leiverkus/itinera/blob/main/CONTRIBUTING.md) for how
+to report a bug or change the code.
 
 ## Notes & limits (v0.21.0)
 

@@ -283,7 +283,7 @@ def _point_to_polyline_dist(points, polyline):
     return best
 
 
-def buffer_overlap(modelled, reference, distances, step=None):
+def buffer_overlap(modelled, reference, distances, *, step=None):
     """Goodchild & Hunter (1997) buffer validation.
 
     For each buffer distance ``d``, the share (%) of the modelled path's length
@@ -338,7 +338,7 @@ def buffer_overlap(modelled, reference, distances, step=None):
     return out
 
 
-def mean_pairwise_overlap(paths, distance, step=None):
+def mean_pairwise_overlap(paths, distance, *, step=None):
     """Mean buffer-overlap similarity (%) over all ordered pairs of ``paths``.
 
     A route-stability indicator: 100 % means every path stays within
@@ -403,7 +403,7 @@ def normalized_deviation_area(modelled, reference):
     return res["area"] / ref_len if ref_len > 0 else float("nan")
 
 
-def max_deviation(modelled, reference, step=None):
+def max_deviation(modelled, reference, *, step=None):
     """Largest distance between two polylines, in either direction.
 
     The farthest any point of one line lies from the other (symmetric Hausdorff

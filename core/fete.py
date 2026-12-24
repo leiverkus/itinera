@@ -19,7 +19,7 @@ import numpy as np
 from .lcp import least_cost_paths
 
 
-def fete(matrix, nodes, n_cells, progress=None, return_paths=False):
+def fete(matrix, nodes, n_cells, *, progress=None, return_paths=False):
     """Compute the FETE traversal-frequency surface.
 
     Parameters

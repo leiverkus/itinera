@@ -18,7 +18,7 @@ MIN_PLAUSIBLE_ELEVATION = -500.0
 MAX_PLAUSIBLE_ELEVATION = 9000.0
 
 
-def check_elevation_range(dem, min_plausible=MIN_PLAUSIBLE_ELEVATION,
+def check_elevation_range(dem, *, min_plausible=MIN_PLAUSIBLE_ELEVATION,
                           max_plausible=MAX_PLAUSIBLE_ELEVATION):
     """Return a warning message for implausible elevations, else "".
 

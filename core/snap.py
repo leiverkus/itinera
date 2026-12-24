@@ -32,7 +32,7 @@ def passable_nodes(matrix):
     return out_deg & in_deg
 
 
-def passable_by_data(dem, cellsize, neighbours=8, multiplier=None,
+def passable_by_data(dem, cellsize, *, neighbours=8, multiplier=None,
                      layers=None):
     """``passable_nodes`` from the rasters alone, whatever the cost model.
 
@@ -54,7 +54,7 @@ def passable_by_data(dem, cellsize, neighbours=8, multiplier=None,
     return passable_nodes(matrix)
 
 
-def snap_to_passable(passable, n_cols, nodes, max_distance=None):
+def snap_to_passable(passable, n_cols, nodes, *, max_distance=None):
     """Snap each node to the nearest passable node.
 
     Parameters

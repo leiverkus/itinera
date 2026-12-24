@@ -34,7 +34,7 @@ from scipy.ndimage import gaussian_filter
 from scipy.sparse import csr_matrix
 
 from .conductance import build_conductance
-from .cost_functions import PANDOLF_MIN_MASS, pandolf
+from .cost_functions import PANDOLF_MIN_MASS, pandolf, resolve_cost_fn
 from .lcp import least_cost_paths
 
 _EPS = 1e-12
@@ -65,7 +65,7 @@ def _check_variogram(model, nugget):
 
 
 def simulate_error_field(shape, rmse, vrange, cellsize, rng,
-                         model="exponential", nugget=0.0):
+                         *, model="exponential", nugget=0.0):
     """A spatially-autocorrelated Gaussian random field via FFT spectral
     simulation (generator: Dietrich & Newsam circulant embedding; in the spirit
     of the correlated DEM-error literature, not a reproduction of a specific
@@ -120,7 +120,7 @@ def simulate_error_field(shape, rmse, vrange, cellsize, rng,
 
 
 def add_dem_error(dem, rmse, autocorr_range, cellsize, rng,
-                  model="exponential", nugget=0.0):
+                  *, model="exponential", nugget=0.0):
     """Return ``dem`` plus a spatially-correlated Gaussian error field.
 
     Parameters
@@ -258,7 +258,7 @@ def _max_ci_error(freq, k, z=_WILSON_Z):
 
 
 def stochastic_lcp(dem, cellsize, cost_fn, origin, destinations, n_iter, rng,
-                   rmse=0.0, autocorr_range=0.0, drop_fraction=0.0,
+                   *, rmse=0.0, autocorr_range=0.0, drop_fraction=0.0,
                    neighbours=8, multiplier=None, progress=None,
                    cost_params=None, error_model="exponential", nugget=0.0,
                    cost_fns=None, cost_weights=None, param_jitter=0.0,
@@ -279,6 +279,7 @@ def stochastic_lcp(dem, cellsize, cost_fn, origin, destinations, n_iter, rng,
       (uniform, or by ``cost_weights``) and/or jitter ``cost_params`` by
       ``±param_jitter`` (Herzog 2022: there is no universal best cost model).
 
+    Cost functions are given as functions or by name (``"tobler"``).
     ``cost_fns`` defaults to ``[cost_fn]``. With a single cost function and no
     parameter jitter, behaviour (and the RNG stream) is unchanged. When neither
     the DEM nor the parameters vary, one conductance matrix per cost function is
@@ -337,7 +338,7 @@ def stochastic_lcp(dem, cellsize, cost_fn, origin, destinations, n_iter, rng,
     if np.isscalar(destinations):
         destinations = [destinations]
 
-    fns = list(cost_fns) if cost_fns else [cost_fn]
+    fns = [resolve_cost_fn(f) for f in (cost_fns or [cost_fn])]
     n_fns = len(fns)
     weights = None
     if cost_weights is not None:

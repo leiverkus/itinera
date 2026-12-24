@@ -73,9 +73,9 @@ def test_max_slope_applies_with_a_dem_and_needs_one(slope_dem, cellsize):
     ones = np.ones_like(slope_dem)
     params = {"max_slope": 0.4}
     m = build_conductance_friction(
-        ones, cellsize, 16, dem=slope_dem, cost_fn=cf.tobler,
+        ones, cellsize, neighbours=16, dem=slope_dem, cost_fn=cf.tobler,
         cost_params=params)[0]
-    want = build_conductance(slope_dem, cellsize, cf.tobler, 16,
+    want = build_conductance(slope_dem, cellsize, cf.tobler, neighbours=16,
                              cost_params=params)[0]
     assert abs(m - want).max() < 1e-12 and m.nnz == want.nnz
     with pytest.raises(ValueError, match="needs a dem"):

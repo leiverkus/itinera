@@ -25,9 +25,9 @@ git archive --prefix=itinera/ "$ref" | ( cd "$stage" && tar -x )
 # Strip maintainer / CI / packaging / PyPI-only files from the plugin folder.
 ( cd "$stage/itinera" && rm -rf \
     .github .gitignore .gitattributes \
-    CLAUDE.md PUBLISHING.md README-pypi.md \
+    CLAUDE.md CONTRIBUTING.md PUBLISHING.md README-pypi.md \
     pyproject.toml setup.cfg pytest.ini tox.ini requirements-dev.txt \
-    tests Makefile scripts )
+    tests tests_qgis Makefile scripts )
 
 version="$(grep -oE '^version=[^[:space:]]+' "$stage/itinera/metadata.txt" \
     | cut -d= -f2)"

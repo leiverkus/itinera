@@ -47,7 +47,7 @@ def read_neutral(alg, parameters, context, n, feedback):
 def report_neutral(layers, neutral, feedback):
     """Warn about values below the neutral one and about layers without it."""
     for i, (layer, zero) in enumerate(zip(layers, neutral), start=1):
-        d = describe_layer(layer, zero)
+        d = describe_layer(layer, neutral=zero)
         if d is None:
             continue
         if d["below"]:

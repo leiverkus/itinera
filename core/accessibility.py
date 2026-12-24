@@ -14,7 +14,7 @@ import numpy as np
 from .lcp import accumulated_cost
 
 
-def accessibility(matrix, sources, budget=None, band_interval=None):
+def accessibility(matrix, sources, *, budget=None, band_interval=None):
     """Cost-distance accessibility from ``sources``.
 
     Parameters

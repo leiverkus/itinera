@@ -337,7 +337,7 @@ def _solve_to_target(p_ref, leak, costs, potential, s, t, net=False):
     return np.maximum(passages, 0.0), log_z
 
 
-def rsp_passages(matrix, origin, destinations, theta, normalize=True,
+def rsp_passages(matrix, origin, destinations, theta, *, normalize=True,
                  return_distance=False, progress=None, net=False):
     """Theta-tunable expected-passage (movement-density) surface.
 

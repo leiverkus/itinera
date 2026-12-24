@@ -15,8 +15,8 @@ abstract: >-
   Llobera & Sluckin, Irmischer & Clarke, Minetti, load-aware Pandolf, wheeled /
   pack-animal critical-slope presets, and Herzog's symmetric vehicle function),
   user-defined cost formulas and slope-cost tables, plus an interactive
-  map-click tool for point-to-point LCP. Built on the numpy/scipy geostack
-  bundled with QGIS, it requires no external pip dependencies. The
+  map-click tool for point-to-point LCP. Built on numpy, scipy and GDAL,
+  it requires no external pip dependencies. The
   pure-numerics core is also published as the `itinera` PyPI library. Itinera
   is a from-scratch reimplementation of the core ideas of the R package
   leastcostpath (Joseph Lewis).

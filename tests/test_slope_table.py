@@ -56,11 +56,11 @@ def test_table_must_cover_flat_ground_and_known_unit():
     with pytest.raises(SlopeTableError, match="flat ground"):
         make_slope_table_cost("5,1\n10,2\n")
     with pytest.raises(SlopeTableError, match="unit"):
-        make_slope_table_cost("0,1\n10,2\n", "radians")
+        make_slope_table_cost("0,1\n10,2\n", unit="radians")
 
 
 def test_interpolation_cutoff_and_distance():
-    fn = make_slope_table_cost("-10,4\n0,1\n10,2\n", "degrees")
+    fn = make_slope_table_cost("-10,4\n0,1\n10,2\n", unit="degrees")
     c = fn(_deg(np.array([0.0, 5.0, -5.0, 10.0, 10.5, -11.0])), 10.0)
     assert np.allclose(c[:4], [10.0, 15.0, 25.0, 20.0])
     assert np.isnan(c[4]) and np.isnan(c[5])          # outside: impassable
@@ -68,7 +68,7 @@ def test_interpolation_cutoff_and_distance():
 
 
 def test_percent_unit():
-    fn = make_slope_table_cost("0,1\n20,3\n", "percent")
+    fn = make_slope_table_cost("0,1\n20,3\n", unit="percent")
     assert np.allclose(fn(np.array([0.10, -0.10]), 1.0), [2.0, 2.0])
     assert np.isnan(fn(np.array([0.25]), 1.0)[0])
 
@@ -84,7 +84,7 @@ def test_non_negative_table_is_symmetric_and_explicit_mirror_detected():
 
 def test_maniere_example_reproduces_appendix_a():
     text = open(EXAMPLE, encoding="utf-8").read()
-    fn = make_slope_table_cost(text, "degrees")
+    fn = make_slope_table_cost(text, unit="degrees")
     assert fn.symmetric and fn.slope_range == (-25.0, 25.0)
     got = fn(_deg(np.array([0.0, 1.0, -10.0, 20.0, -25.0])), 1.0)
     assert np.allclose(got, [1.0, 1.8, 10.8, 20.3, 24.8])

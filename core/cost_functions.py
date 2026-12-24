@@ -342,7 +342,7 @@ def slope_table(slope, distance, *, table=None, table_unit="degrees", **_):
         raise ValueError(
             "The slope-cost table function needs a table (parameter "
             "'Slope-cost table file'): one 'slope, cost' pair per line.")
-    return make_slope_table_cost(table, table_unit)(slope, distance)
+    return make_slope_table_cost(table, unit=table_unit)(slope, distance)
 
 
 # Registry consumed by the Processing algorithms (enum order matters for the
@@ -404,3 +404,29 @@ COST_FUNCTION_GROUPS = {
 }
 
 COST_FUNCTION_KEYS = list(COST_FUNCTIONS.keys())
+
+
+def resolve_cost_fn(cost_fn):
+    """The cost function itself, given as a function or by its name.
+
+    Everything that takes a ``cost_fn`` accepts both: a callable
+    ``(slope, distance, **params) -> cost``, or one of the names in
+    ``COST_FUNCTIONS`` such as ``"tobler"``.
+    """
+    if callable(cost_fn):
+        return cost_fn
+    try:
+        return COST_FUNCTIONS[cost_fn]
+    except (KeyError, TypeError):
+        raise ValueError(
+            "unknown cost function %r: give a function or one of %s"
+            % (cost_fn, ", ".join(COST_FUNCTIONS))) from None
+
+
+def cost_function_group(cost_fn):
+    """What a cost function minimises, see ``COST_FUNCTION_GROUPS``."""
+    fn = resolve_cost_fn(cost_fn)
+    for key, registered in COST_FUNCTIONS.items():
+        if registered is fn:
+            return COST_FUNCTION_GROUPS[key]
+    return "user-defined"

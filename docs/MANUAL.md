@@ -8,8 +8,8 @@ pinch points, barriers), multi-criteria composite friction, sensitivity
 analysis, route validation (Path Deviation Index, buffer overlap, batch
 validation against known routes) and cost-model calibration, optionally
 repeated over several DEMs. It is a from-scratch reimplementation of
-the core ideas of the R package `leastcostpath` (J. Lewis) on the Python
-geostack bundled with QGIS — **no external pip packages**.
+the core ideas of the R package `leastcostpath` (J. Lewis) with numpy, scipy
+and GDAL — **no external pip packages**.
 
 Literature for every method is in [REFERENCES.md](REFERENCES.md) /
 [references.bib](references.bib).
@@ -29,8 +29,10 @@ Literature for every method is in [REFERENCES.md](REFERENCES.md) /
 
 ## 1. Installation
 
-1. **QGIS ≥ 3.28** (incl. **QGIS 4.0 / Qt6**). Itinera uses only numpy, scipy
-   and GDAL, all bundled with QGIS — nothing else to install.
+1. **QGIS ≥ 3.28** (incl. **QGIS 4 / Qt6**). Itinera uses only numpy, scipy and
+   GDAL. On Windows and macOS QGIS brings all three along. The QGIS packages of
+   Debian and Ubuntu do not include scipy: install it with
+   `sudo apt install python3-scipy` and restart QGIS.
 2. Install the plugin ZIP via *Plugins → Manage and Install Plugins → Install
    from ZIP*, or download from the
    [releases page](https://github.com/leiverkus/itinera/releases).

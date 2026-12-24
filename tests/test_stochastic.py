@@ -51,7 +51,7 @@ def test_dem_error_is_reproducible(slope_dem, cellsize):
 
 def test_error_field_shape_mean_std():
     rng = np.random.default_rng(0)
-    f = simulate_error_field((40, 50), 2.0, 80.0, 10.0, rng, "exponential")
+    f = simulate_error_field((40, 50), 2.0, 80.0, 10.0, rng, model="exponential")
     assert f.shape == (40, 50)
     assert np.all(np.isfinite(f))
     assert abs(f.mean()) < 1e-6
@@ -61,8 +61,8 @@ def test_error_field_shape_mean_std():
 @pytest.mark.parametrize("model", ["exponential", "spherical", "gaussian"])
 def test_range_increases_autocorrelation(model):
     rng = np.random.default_rng(3)
-    rough = simulate_error_field((80, 80), 1.0, 20.0, 10.0, rng, model)
-    smooth = simulate_error_field((80, 80), 1.0, 400.0, 10.0, rng, model)
+    rough = simulate_error_field((80, 80), 1.0, 20.0, 10.0, rng, model=model)
+    smooth = simulate_error_field((80, 80), 1.0, 400.0, 10.0, rng, model=model)
     assert _lag1(smooth) > _lag1(rough)
     assert _lag1(smooth) > 0.5            # a long range really is smooth
 
@@ -70,20 +70,20 @@ def test_range_increases_autocorrelation(model):
 def test_nugget_reduces_autocorrelation():
     rng = np.random.default_rng(4)
     structured = simulate_error_field((80, 80), 1.0, 400.0, 10.0, rng,
-                                      "exponential", nugget=0.0)
+                                      model="exponential", nugget=0.0)
     nuggety = simulate_error_field((80, 80), 1.0, 400.0, 10.0, rng,
-                                   "exponential", nugget=0.95)
+                                   model="exponential", nugget=0.95)
     assert _lag1(structured) > _lag1(nuggety)
     assert _lag1(nuggety) < 0.3           # mostly white
 
 
 def test_error_field_reproducible_and_seed_varies():
     a = simulate_error_field((30, 30), 1.0, 50.0, 10.0,
-                             np.random.default_rng(9), "exponential")
+                             np.random.default_rng(9), model="exponential")
     b = simulate_error_field((30, 30), 1.0, 50.0, 10.0,
-                             np.random.default_rng(9), "exponential")
+                             np.random.default_rng(9), model="exponential")
     c = simulate_error_field((30, 30), 1.0, 50.0, 10.0,
-                             np.random.default_rng(10), "exponential")
+                             np.random.default_rng(10), model="exponential")
     assert np.array_equal(a, b)
     assert not np.array_equal(a, c)
 
@@ -91,10 +91,10 @@ def test_error_field_reproducible_and_seed_varies():
 def test_error_field_validation():
     rng = np.random.default_rng(0)
     with pytest.raises(ValueError):
-        simulate_error_field((10, 10), 1.0, 50.0, 10.0, rng, "median")
+        simulate_error_field((10, 10), 1.0, 50.0, 10.0, rng, model="median")
     with pytest.raises(ValueError):
         simulate_error_field((10, 10), 1.0, 50.0, 10.0, rng,
-                             "exponential", nugget=1.0)
+                             model="exponential", nugget=1.0)
 
 
 def test_add_dem_error_gaussian_filter_still_works(slope_dem, cellsize):

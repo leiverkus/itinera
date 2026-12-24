@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Library: optional arguments must be named.** `build_conductance(dem, 10.0, tobler, 16)`
+  now stops with a `TypeError`; write `neighbours=16`. This holds for all functions with
+  optional arguments, so that later versions can add arguments without breaking scripts.
+- **Library: `calibrate` and `open_hypotheses` call the cost function `cost_fn`** instead
+  of `cost_fn_key`, like all other functions.
+
+### Added
+
+- **Library: cost functions can be given by name**, e.g. `cost_fn="tobler"`, wherever a
+  function was needed so far. `calibrate` in turn also takes functions. `COST_FUNCTIONS`
+  is exported and lists the names.
+- **Library: `itinera.__version__`.**
+- **Comparison with the R packages** `leastcostpath` 2.0.13 and `movecost` 3.1.1 as part of
+  the tests. With the same cost function, costs and paths are the same. `tests/reference/`
+  explains the known differences.
+- **Tests inside QGIS** for all tools, the map tool and its settings, run by the CI in
+  QGIS 3.28, the long-term release and the current release.
+- `CONTRIBUTING.md`: how to get help, report a bug and change the code.
+
+### Fixed
+
+- **A missing scipy is explained.** The QGIS packages of Debian and Ubuntu do not include
+  it, although the documentation said so. The plugin then failed to load with an error
+  that did not say what to do. It now names the package to install.
+
+### Removed
+
+- `docs/friction_verification.md`, an old checklist for tests by hand that was shipped
+  with the plugin. The tests in QGIS cover its points.
+
 ## [0.21.0] - 2026-12-23
 
 ### Added

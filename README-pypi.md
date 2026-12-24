@@ -41,6 +41,14 @@ The cost unit depends on the cost function: `tobler` gives travel time in
 seconds, others energy or a relative cost. Turn node indices back into
 (row, col) with `node_to_rowcol(node, cols)`.
 
+Two conventions hold for all functions. Optional arguments must be named, for example
+`neighbours=16`. A cost function can be given as a function or by its name, so
+`cost_fn="tobler"` works too; `COST_FUNCTIONS` lists the names.
+
+With the same cost function, Itinera gives the same costs and paths as the R packages
+`leastcostpath` and `movecost`. The test suite
+[checks this](https://github.com/leiverkus/itinera/blob/main/tests/reference/README.md).
+
 ## What's included
 
 - **Cost functions** (eleven): `tobler`, `tobler_offpath`, `herzog`, `naismith`,

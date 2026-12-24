@@ -43,7 +43,8 @@ These are the rules that define the project. Do not break them without an
 explicit instruction to do so.
 
 1. **No external pip dependencies.** Only `numpy`, `scipy`, `osgeo.gdal`, and
-   `qgis.*` / `qgis.PyQt.*` may be imported. All three are bundled with QGIS.
+   `qgis.*` / `qgis.PyQt.*` may be imported. QGIS brings them along on Windows and
+   macOS. The Debian/Ubuntu packages lack scipy; `__init__.py` explains that.
    `scikit-image`, `rasterio`, `networkx`, `igraph`, `geopandas` etc. are
    forbidden — they create installation friction in the QGIS Python
    environment. If a feature seems to need one, find a numpy/scipy/GDAL
@@ -196,8 +197,19 @@ directional function. `llobera_sluckin`, `minetti` and `pandolf` have their
 minimum on a gentle downhill, not on flat ground — see `tests/test_cost_functions.py`.
 
 When adding a `core/` feature, add matching tests asserting these invariants.
-Do **not** `import qgis` in tests — it won't resolve outside QGIS. CI runs the
+Do **not** `import qgis` in `tests/` — it won't resolve outside QGIS. CI runs the
 suite via `.github/workflows/tests.yml`.
+
+`tests/test_public_api.py` lists the public interface of the library: optional
+arguments are keyword-only, a `cost_fn` is a function or a registry name. A change
+there breaks users' scripts and needs a changelog entry. `tests/reference/` holds
+results of the R packages `leastcostpath` and `movecost`; see the README there.
+
+`tests_qgis/` runs all tools, the map tool and the settings dialog inside QGIS, in the
+CI in three official containers and locally with `scripts/test-qgis.sh <tag>` (Docker).
+Run it after any change under `algorithms/`, `gui/`, `plugin.py` or `provider.py`. It
+uses `QgsApplication`, never the QGIS main program. **Never start QGIS with an empty
+profile for a test**: on macOS that overwrites the user's master password.
 
 Before declaring done, also lint (CI runs the same) and syntax-check the
 QGIS-side files the tests do not import, from the repo root:
@@ -263,7 +275,7 @@ reuses it.
 ### 5. Packaged tests — DONE
 `tests/` holds a pytest suite (synthetic slope/flat DEM + friction fixtures in
 `tests/conftest.py`) gating on the "Testing" invariants, with a CI workflow
-(`.github/workflows/tests.yml`) running the GUI-free `core/` tests only.
+(`.github/workflows/tests.yml`). `tests_qgis/` adds the QGIS side.
 
 ### 6. Memory: windowed/tiled conductance — DONE (pragmatic path)
 Took the documented "resample + warn" route rather than a true tiled builder
