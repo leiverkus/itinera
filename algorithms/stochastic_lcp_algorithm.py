@@ -26,6 +26,7 @@ else:
 
 from ..core.stochastic import stochastic_lcp
 from ..core.conductance import build_conductance
+from ..core.snap import passable_nodes
 from ..core import cost_functions as cf
 from ._raster_params import (
     load_aligned_raster, load_metric_grid, warn_if_large,
@@ -239,15 +240,18 @@ class StochasticLcpAlgorithm(QgsProcessingAlgorithm):
 
         # Passability from the unperturbed DEM + barriers (NoData and barrier
         # cells are the same in every realisation; DEM error does not add
-        # NoData). Random edge-dropping, or DEM error with a maximum slope, can
-        # still cut a point off in a given realisation, which then contributes
-        # no path; a warning below counts these.
-        base = build_conductance(
-            grid.array, grid.cellsize, cost_fn, neighbours=nb,
-            multiplier=multiplier, cost_params=cost_params)[0]
+        # NoData). A point is usable if any function that can be drawn can use
+        # it. Realisations with another function, random edge-dropping, or DEM
+        # error with a maximum slope can still cut it off; they then contribute
+        # no path, and a warning below counts them.
+        passable = np.zeros(grid.array.size, dtype=bool)
+        for k in drawn:
+            passable |= passable_nodes(build_conductance(
+                grid.array, grid.cellsize, cost_fns[k], neighbours=nb,
+                multiplier=multiplier, cost_params=cost_params)[0])
         resolve = make_point_resolver(
-            self, parameters, context, base, grid.cols, grid.cellsize)
-        del base
+            self, parameters, context, None, grid.cols, grid.cellsize,
+            passable=passable)
         origin, _ = resolve.require(origin, "Origin point", feedback)
         dests, dest_ids = resolve.resolve_many(dests, "Destination %d", feedback)
         if not dests:
@@ -317,7 +321,8 @@ class StochasticLcpAlgorithm(QgsProcessingAlgorithm):
         if diag["n_no_path"]:
             feedback.pushWarning(
                 "%d of %d path searches found no path, because the random "
-                "errors, a barrier or a slope limit closed every way. They "
+                "errors, a barrier or the slope limit of a cost function "
+                "closed every way. They "
                 "count as realisations without traversal and lower the "
                 "probabilities." % (diag["n_no_path"], diag["n_paths"]))
         feedback.setProgress(100)

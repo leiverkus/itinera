@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.2] - 2026-12-24
+
+### Fixed
+
+- **Stochastic paths with several cost functions** no longer depend on their order. The
+  tool judged origin and destinations by the first function only. If that one closes all
+  slopes around a point, e.g. a custom formula with a limit, the run stopped or left the
+  destination out although other functions could use it. A point is now refused only if
+  none of the functions can use it; searches without a path are counted as before.
+- **Circuit current density** gives the message about extreme cost contrasts also when
+  the system of equations cannot be solved at all, instead of a technical error.
+
 ## [0.22.1] - 2026-12-24
 
 Includes the changes of 0.22.0, which was tagged but not published.
@@ -1045,7 +1057,8 @@ external pip dependencies.
 - Packaged pytest suite for the GUI-free `core/` layer plus a CI workflow.
 - MIT licence.
 
-[Unreleased]: https://github.com/leiverkus/itinera/compare/v0.22.1...HEAD
+[Unreleased]: https://github.com/leiverkus/itinera/compare/v0.22.2...HEAD
+[0.22.2]: https://github.com/leiverkus/itinera/compare/v0.22.1...v0.22.2
 [0.22.1]: https://github.com/leiverkus/itinera/compare/v0.22.0...v0.22.1
 [0.22.0]: https://github.com/leiverkus/itinera/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/leiverkus/itinera/compare/v0.20.0...v0.21.0
