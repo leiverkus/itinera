@@ -51,9 +51,19 @@ python -m build
 twine check dist/*
 ```
 
-Then try the plugin in **QGIS 3 and QGIS 4**: it loads, the new or changed
-algorithms run, and their dialogs open. The tests cover only `core/`, and
-Qt5/Qt6 problems show up only when a dialog or algorithm is used.
+Run the plugin tests in QGIS (needs Docker; the CI does the same). They run every
+tool, the map tool and its settings dialog in QGIS 3.28, the long-term release and
+the current release:
+
+```bash
+scripts/test-qgis.sh final-3_28_15
+scripts/test-qgis.sh ltr
+scripts/test-qgis.sh stable
+```
+
+Then open the dialogs of new or changed tools once by hand. The tests do not see how
+a dialog looks. Do not start QGIS with an empty profile folder for this: on macOS it
+can overwrite the master password in the keychain.
 
 ## 3. Commit and tag
 
@@ -66,7 +76,7 @@ git push origin vX.Y.Z
 
 Check `git status` first: `commit -a` takes every changed tracked file. Push
 the one tag rather than `--tags`, which would send all local tags. Wait until
-the *core tests* workflow is green.
+the *tests* workflow is green.
 
 ## 4. Build the plugin zip
 
