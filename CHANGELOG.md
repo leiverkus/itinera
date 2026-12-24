@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-24
+
 ### Changed
 
 - **Library: optional arguments must be named.** `build_conductance(dem, 10.0, tobler, 16)`
@@ -1029,7 +1031,8 @@ external pip dependencies.
 - Packaged pytest suite for the GUI-free `core/` layer plus a CI workflow.
 - MIT licence.
 
-[Unreleased]: https://github.com/leiverkus/itinera/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/leiverkus/itinera/compare/v0.22.0...HEAD
+[0.22.0]: https://github.com/leiverkus/itinera/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/leiverkus/itinera/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/leiverkus/itinera/compare/v0.19.1...v0.20.0
 [0.19.1]: https://github.com/leiverkus/itinera/compare/v0.19.0...v0.19.1

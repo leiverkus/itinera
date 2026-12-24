@@ -1,7 +1,7 @@
 # Itinera – Least-Cost Pathways
 
 [![tests](https://github.com/leiverkus/itinera/actions/workflows/tests.yml/badge.svg)](https://github.com/leiverkus/itinera/actions/workflows/tests.yml)
-[![release](https://img.shields.io/badge/release-v0.21.0-2ea44f)](https://github.com/leiverkus/itinera/releases)
+[![release](https://img.shields.io/badge/release-v0.22.0-2ea44f)](https://github.com/leiverkus/itinera/releases)
 [![QGIS Plugin Repository](https://img.shields.io/badge/QGIS%20Plugin%20Repository-itinera-589632?logo=qgis&logoColor=white)](https://plugins.qgis.org/plugins/itinera/)
 [![PyPI](https://img.shields.io/pypi/v/itinera?logo=pypi&logoColor=white&label=PyPI)](https://pypi.org/project/itinera/)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.20716730.svg)](https://doi.org/10.5281/zenodo.20716730)
@@ -227,7 +227,7 @@ CI runs both suites (`.github/workflows/tests.yml`). See
 [CONTRIBUTING](https://github.com/leiverkus/itinera/blob/main/CONTRIBUTING.md) for how
 to report a bug or change the code.
 
-## Notes & limits (v0.21.0)
+## Notes & limits (v0.22.0)
 
 - The interactive map tool's cost function, neighbourhood and maximum slope are set via the
   "Interactive LCP settings…" button on the Plugins toolbar (or *Plugins →
