@@ -2,7 +2,7 @@
 """Build a sparse anisotropic conductance (cost) matrix from a DEM.
 
 The graph has one node per raster cell. Edges connect each cell to its
-neighbours (4, 8, 16 or 32 connectivity). Edge weight = cost of moving from
+neighbours (4, 8 or 16 connectivity). Edge weight = cost of moving from
 cell A to cell B, evaluated with a directional cost function, so the matrix is
 asymmetric (true anisotropy).
 
@@ -21,10 +21,11 @@ import warnings
 import numpy as np
 from scipy.sparse import csr_matrix
 
+from .cost_functions import resolve_cost_fn
 from .grid_align import check_cellsize
 
 
-# Neighbour offset sets. 16/32 use knight-style moves to reduce the
+# Neighbour offset sets. 16 uses knight-style moves to reduce the
 # "metric distortion" of grid-restricted paths (Llobera-style).
 _OFFSETS = {
     4: [(-1, 0), (1, 0), (0, -1), (0, 1)],
@@ -123,7 +124,7 @@ def _edge_blocks(rows, cols, cellsize, neighbours, blocked):
         yield idx[sl_a], idx[sl_b], sl_a, sl_b, dist, open_, mid
 
 
-def build_conductance(dem, cellsize, cost_fn, neighbours=8, nodata_mask=None,
+def build_conductance(dem, cellsize, cost_fn, *, neighbours=8, nodata_mask=None,
                       multiplier=None, cost_params=None):
     """Return (matrix, n_rows, n_cols).
 
@@ -131,7 +132,8 @@ def build_conductance(dem, cellsize, cost_fn, neighbours=8, nodata_mask=None,
     ----------
     dem : 2D float ndarray (elevations, metres)
     cellsize : float (metres per pixel; assumes square pixels)
-    cost_fn : callable(slope, distance, **cost_params) -> cost
+    cost_fn : callable(slope, distance, **cost_params) -> cost, or the name of a
+        built-in one (``"tobler"``, see ``COST_FUNCTIONS``)
     neighbours : 4, 8 or 16
     nodata_mask : optional bool 2D ndarray, True where data is invalid
     multiplier : optional 2D float ndarray (same shape as dem). A per-cell
@@ -150,6 +152,7 @@ def build_conductance(dem, cellsize, cost_fn, neighbours=8, nodata_mask=None,
         is no limit.
     """
     _validate_cellsize(cellsize)
+    cost_fn = resolve_cost_fn(cost_fn)
     rows, cols = dem.shape
     n = rows * cols
     cost_kwargs, max_slope = _split_max_slope(cost_params)
@@ -190,7 +193,7 @@ def build_conductance(dem, cellsize, cost_fn, neighbours=8, nodata_mask=None,
     return matrix, rows, cols
 
 
-def build_conductance_friction(friction, cellsize, neighbours=8,
+def build_conductance_friction(friction, cellsize, *, neighbours=8,
                                dem=None, cost_fn=None,
                                friction_nodata_mask=None, cost_params=None):
     """Build a cost matrix from a friction raster (cost per metre).
@@ -213,8 +216,8 @@ def build_conductance_friction(friction, cellsize, neighbours=8,
     cellsize : float (metres per pixel; assumes square pixels)
     neighbours : 4, 8 or 16
     dem : optional 2D float ndarray (elevations, metres), same shape as friction
-    cost_fn : callable(slope, distance, **cost_params) -> cost; required when
-        dem is given
+    cost_fn : callable(slope, distance, **cost_params) -> cost, or the name of a
+        built-in one; required when dem is given
     friction_nodata_mask : optional bool 2D ndarray, True where invalid
     cost_params : optional dict of extra keyword arguments forwarded to
         ``cost_fn`` (e.g. Pandolf's ``mass``/``load``/``terrain``).
@@ -235,6 +238,7 @@ def build_conductance_friction(friction, cellsize, neighbours=8,
             raise ValueError("dem and friction must have the same shape")
         if cost_fn is None:
             raise ValueError("cost_fn is required when a dem is supplied")
+        cost_fn = resolve_cost_fn(cost_fn)
     elif max_slope is not None:
         raise ValueError("max_slope needs a dem: friction alone has no slope")
 
@@ -275,8 +279,10 @@ def build_conductance_friction(friction, cellsize, neighbours=8,
 
 
 def rowcol_to_node(row, col, n_cols):
+    """Node index of a raster cell (row-major). Also works on arrays."""
     return row * n_cols + col
 
 
 def node_to_rowcol(node, n_cols):
+    """``(row, col)`` of a node index. Also works on arrays."""
     return divmod(node, n_cols)

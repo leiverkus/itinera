@@ -161,7 +161,7 @@ class PointResolver:
                 "cells to the nearest passable cell'." % (label, r, c))
             return None, 0.0
         [(new, shift)] = snap_to_passable(
-            self.passable, self.cols, [node], self.max_cells)
+            self.passable, self.cols, [node], max_distance=self.max_cells)
         shift_m = float(shift) * self.cellsize
         if new is None:
             self.last_error = (

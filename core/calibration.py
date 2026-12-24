@@ -78,7 +78,7 @@ class CalibrationError(ValueError):
 
 # --- parameter grid ----------------------------------------------------------
 
-def parse_grid_spec(text, n_layers=0):
+def parse_grid_spec(text, *, n_layers=0):
     """Parse ``"key = v1, v2, …; key2 = …"`` into ``{key: [values]}``.
 
     Entries are separated by ``;`` or new lines. Allowed keys: the numeric
@@ -134,7 +134,7 @@ def parse_grid_spec(text, n_layers=0):
     return spec
 
 
-def expand_grid(spec, max_candidates=MAX_CANDIDATES):
+def expand_grid(spec, *, max_candidates=MAX_CANDIDATES):
     """Cartesian product of the grid as a list of ``{key: value}`` dicts."""
     keys = list(spec)
     n = int(np.prod([len(spec[k]) for k in keys]))
@@ -191,7 +191,7 @@ def evaluate_legs(matrix, legs, n_cols, gt, buffer_distance):
 
 # --- calibration --------------------------------------------------------------
 
-def calibrate(dem, gt, cost_fn_key, legs, grid, base_params=None,
+def calibrate(dem, gt, cost_fn, legs, grid, *, base_params=None,
               neighbours=8, multiplier=None, penalty_layers=None,
               objective="nda", buffer_distance=100.0, progress=None,
               variants=None, n_variants=0, neutral=None):
@@ -200,8 +200,8 @@ def calibrate(dem, gt, cost_fn_key, legs, grid, base_params=None,
     Parameters
     ----------
     dem : 2D float array (NoData = NaN); gt : its GDAL geotransform.
-    cost_fn_key : registry key of the cost function (unless ``cost_fn`` is in
-        the grid).
+    cost_fn : the cost function or its name, for candidates that have no
+        ``cost_fn`` of their own in the grid.
     legs : list of ``{"start", "end", "ref", "set"}`` dicts, ``set`` being
         ``"train"`` or ``"valid"``. Only training legs rank the candidates.
         An optional ``unit`` (e.g. the road's name) marks legs that are not
@@ -262,7 +262,8 @@ def calibrate(dem, gt, cost_fn_key, legs, grid, base_params=None,
         raise CalibrationError("no candidates")
     for cand in grid:                        # before any candidate is run
         mass = cand.get("mass", (base_params or {}).get("mass"))
-        if cand.get("cost_fn", cost_fn_key) == "pandolf" and mass is not None:
+        if mass is not None and cf.resolve_cost_fn(
+                cand.get("cost_fn", cost_fn)) is cf.pandolf:
             try:
                 cf.check_pandolf_mass(mass)
             except ValueError as exc:
@@ -276,7 +277,7 @@ def calibrate(dem, gt, cost_fn_key, legs, grid, base_params=None,
 
     def score(cand, dem_, gt_, train_, valid_, mult, layers):
         matrix = _candidate_matrix(
-            dem_, abs(float(gt_[1])), cost_fn_key, cand, base_params,
+            dem_, abs(float(gt_[1])), cost_fn, cand, base_params,
             neighbours, mult, layers, neutral)
         cols = dem_.shape[1]
         return (evaluate_legs(matrix, train_, cols, gt_, buffer_distance),
@@ -350,7 +351,7 @@ def calibrate(dem, gt, cost_fn_key, legs, grid, base_params=None,
     return results
 
 
-def _candidate_matrix(dem, cellsize, cost_fn_key, cand, base_params,
+def _candidate_matrix(dem, cellsize, cost_fn, cand, base_params,
                       neighbours, multiplier, penalty_layers, neutral=None):
     """Conductance matrix of one candidate's cost model."""
     params = dict(base_params or {})
@@ -358,7 +359,7 @@ def _candidate_matrix(dem, cellsize, cost_fn_key, cand, base_params,
     weights = [1.0] * len(layers)
     for key, value in cand.items():
         if key == "cost_fn":
-            cost_fn_key = value
+            cost_fn = value
         elif _WEIGHT.match(key):
             weights[int(key[1:]) - 1] = float(value)
         else:
@@ -370,7 +371,7 @@ def _candidate_matrix(dem, cellsize, cost_fn_key, cand, base_params,
     if multiplier is not None:
         mult = multiplier if mult is None else mult * multiplier
     return build_conductance(
-        dem, cellsize, cf.COST_FUNCTIONS[cost_fn_key], neighbours=neighbours,
+        dem, cellsize, cost_fn, neighbours=neighbours,
         multiplier=mult, cost_params=params)[0]
 
 
@@ -427,7 +428,7 @@ def _values(results, metric):
 
 # --- can the legs tell the candidates apart? -------------------------------
 
-def separability(values, best, units=None, incomplete=None,
+def separability(values, best, *, units=None, incomplete=None,
                  larger_better=False):
     """Can the legs tell each candidate from the best one?
 
@@ -531,11 +532,11 @@ def _resampled_median(values, counts):
     return out / len(values)
 
 
-def open_hypotheses(results, name="train", cost_fn_key=None):
+def open_hypotheses(results, *, name="train", cost_fn=None):
     """What the legs of one set leave open, from :func:`calibrate` results.
 
-    ``name`` is ``"train"`` or ``"valid"``; ``cost_fn_key`` the cost function
-    of candidates without a ``cost_fn`` of their own. Returns ``None`` if there
+    ``name`` is ``"train"`` or ``"valid"``; ``cost_fn`` the cost function
+    (or its name) of candidates without one of their own. Returns ``None`` if there
     is nothing to compare (one candidate, no legs, or no candidate with a path
     on any of them), else a dict:
 
@@ -564,12 +565,12 @@ def open_hypotheses(results, name="train", cost_fn_key=None):
         if key != "cost_fn" and len({r["params"][key] for r in results}) > 1:
             found = [p[key] for p in still]
             ranges[key] = (min(found), max(found))
-    keys = {p.get("cost_fn", cost_fn_key) for p in still} - {None}
+    used = {p.get("cost_fn", cost_fn) for p in still} - {None}
     return {
         "testable": tests[best]["n_units"] >= MIN_UNITS,
         "n_units": tests[best]["n_units"], "best": results[best]["label"],
         "n_open": len(still), "n_total": len(results),
         "n_no_path": sum(1 for t in tests
                          if t["separable"] and not np.isfinite(t["low"])),
-        "groups": sorted({cf.COST_FUNCTION_GROUPS[k] for k in keys}),
+        "groups": sorted({cf.cost_function_group(f) for f in used}),
         "ranges": ranges}

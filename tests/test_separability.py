@@ -132,12 +132,12 @@ def test_calibrate_reports_separability(objective):
     assert res[0]["separability"]["train"]["best"]
     assert {by[0.06]["separable"], by[0.0600001]["separable"]} == {None, False}
     assert by[0.25]["n_units"] == 6
-    found = open_hypotheses(res, "train", "herzog_vehicle")
+    found = open_hypotheses(res, name="train", cost_fn="herzog_vehicle")
     assert found["testable"] and found["groups"] == ["critical slope"]
     assert found["n_no_path"] == 0
     low, high = found["ranges"]["critical_slope"]
     assert low <= 0.06 < high
-    assert open_hypotheses(res, "valid", "herzog_vehicle") is None
+    assert open_hypotheses(res, name="valid", cost_fn="herzog_vehicle") is None
 
 
 def test_validation_set_has_its_own_best():
@@ -176,7 +176,7 @@ def test_validation_is_compared_although_the_winner_misses_it(with_variants):
     assert res[0]["params"]["cost_fn"] == "slope_table"
     assert (res[0]["valid"]["n"], res[0]["valid"]["missing"]) == (0, 6)
     assert res[1]["valid"]["missing"] == 0
-    found = open_hypotheses(res, "valid")
+    found = open_hypotheses(res, name="valid")
     assert found["best"] == "cost_fn=tobler" and found["testable"]
     # decided by the missing paths, not by an interval
     assert found["n_open"] == 1 and found["n_no_path"] == 1
@@ -208,7 +208,7 @@ def test_no_path_for_any_candidate_leaves_nothing_to_compare():
                     [row, across], [{"cost_fn": "tobler"},
                                     {"cost_fn": "herzog"}])
     assert res[0]["valid"]["missing"] == 1
-    assert open_hypotheses(res, "valid") is None
+    assert open_hypotheses(res, name="valid") is None
 
 
 def test_calibrate_passes_units_and_variants():

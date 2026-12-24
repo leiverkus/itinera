@@ -106,7 +106,7 @@ class DirectionCheckAlgorithm(QgsProcessingAlgorithm):
                                   "directions give the same cost.")
         if fn_key == "slope_table" and cost_params.get("table"):
             if make_slope_table_cost(cost_params["table"],
-                                     cost_params["table_unit"]).symmetric:
+                                     unit=cost_params["table_unit"]).symmetric:
                 feedback.pushInfo("The slope-cost table is symmetric: both "
                                   "directions give the same cost.")
         multiplier = load_aligned_raster(

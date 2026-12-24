@@ -32,7 +32,7 @@ from .stochastic import add_dem_error
 
 
 def stochastic_variants(dem, n, rmse, autocorr_range, cellsize, rng,
-                        model="exponential", nugget=0.0):
+                        *, model="exponential", nugget=0.0):
     """Yield ``n`` variants of ``dem`` with a simulated vertical error.
 
     ``rng`` is a ``numpy.random.Generator``; the other parameters are those of
@@ -83,7 +83,7 @@ def first_shares(keys):
 
 
 def legs_over_variants(variants, gt, legs, cost_fn, buffer_distance,
-                       cost_params=None, neighbours=8, multiplier=None,
+                       *, cost_params=None, neighbours=8, multiplier=None,
                        progress=None):
     """Evaluate one cost model on every variant.
 

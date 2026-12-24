@@ -40,7 +40,7 @@ def xy_to_rowcol(gt, x, y):
     return row, col
 
 
-def check_regular_geotransform(gt, square_tol=_SQUARE_TOL):
+def check_regular_geotransform(gt, *, square_tol=_SQUARE_TOL):
     """Return ``(ok, reason)`` for an axis-aligned, square-pixel geotransform."""
     if gt[2] != 0.0 or gt[4] != 0.0:
         return False, "raster is rotated (geotransform rotation terms non-zero)"
@@ -52,16 +52,16 @@ def check_regular_geotransform(gt, square_tol=_SQUARE_TOL):
     return True, ""
 
 
-def assert_regular_geotransform(gt, square_tol=_SQUARE_TOL):
+def assert_regular_geotransform(gt, *, square_tol=_SQUARE_TOL):
     """Raise ValueError unless the geotransform is north-up, unrotated, square."""
-    ok, reason = check_regular_geotransform(gt, square_tol)
+    ok, reason = check_regular_geotransform(gt, square_tol=square_tol)
     if not ok:
         raise ValueError(
             "Unsupported raster: %s. Itinera assumes north-up, unrotated, "
             "square pixels in a projected CRS (metres)." % reason)
 
 
-def check_grids_aligned(gt_a, shape_a, gt_b, shape_b, align_tol=_ALIGN_TOL):
+def check_grids_aligned(gt_a, shape_a, gt_b, shape_b, *, align_tol=_ALIGN_TOL):
     """Return ``(ok, reason)``: same shape, origin and pixel size.
 
     ``shape_*`` are ``(rows, cols)`` tuples; ``gt_*`` are GDAL 6-tuples.
@@ -78,16 +78,16 @@ def check_grids_aligned(gt_a, shape_a, gt_b, shape_b, align_tol=_ALIGN_TOL):
 
 
 def assert_grids_aligned(gt_a, shape_a, gt_b, shape_b, what,
-                         align_tol=_ALIGN_TOL):
+                         *, align_tol=_ALIGN_TOL):
     """Raise ValueError unless grid B aligns with reference grid A."""
-    ok, reason = check_grids_aligned(gt_a, shape_a, gt_b, shape_b, align_tol)
+    ok, reason = check_grids_aligned(gt_a, shape_a, gt_b, shape_b, align_tol=align_tol)
     if not ok:
         raise ValueError(
             "%s must share the same grid as the DEM (identical extent, "
             "resolution and origin): %s." % (what, reason))
 
 
-def check_cellsize(cellsize, min_plausible=MIN_PLAUSIBLE_CELLSIZE):
+def check_cellsize(cellsize, *, min_plausible=MIN_PLAUSIBLE_CELLSIZE):
     """Return a warning message if ``cellsize`` is implausible for metres, else "".
 
     Itinera reads the cell size as metres: slope = dz / (cellsize * step). A DEM

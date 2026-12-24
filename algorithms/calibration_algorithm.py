@@ -276,7 +276,7 @@ class CalibrationAlgorithm(QgsProcessingAlgorithm):
     def _log_separability(results, fn_key, unit_field, feedback):
         """Warn where the legs cannot tell the candidates apart."""
         for name, label in (("train", "training"), ("valid", "validation")):
-            found = open_hypotheses(results, name, fn_key)
+            found = open_hypotheses(results, name=name, cost_fn=fn_key)
             if found is None:
                 continue
             if name == "train" and not unit_field:

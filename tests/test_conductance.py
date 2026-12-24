@@ -167,11 +167,11 @@ def test_dropped_edges_do_not_reach_the_cost_function(
         layer = np.where(shut, 0.0, 1.0)
         if builder == "friction":
             return build_conductance_friction(
-                layer, cellsize, neighbours, dem=dem, cost_fn=cf.pandolf,
+                layer, cellsize, neighbours=neighbours, dem=dem, cost_fn=cf.pandolf,
                 cost_params=params)[0]
         kwargs = ({"multiplier": layer} if builder == "multiplier"
                   else {"nodata_mask": shut})
-        return build_conductance(dem, cellsize, cf.pandolf, neighbours,
+        return build_conductance(dem, cellsize, cf.pandolf, neighbours=neighbours,
                                  cost_params=params, **kwargs)[0]
 
     m = build(closed)

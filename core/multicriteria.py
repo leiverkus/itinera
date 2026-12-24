@@ -69,7 +69,7 @@ def _minmax_normalise(layer):
     return np.clip(norm, 0.0, 1.0)
 
 
-def composite_friction(layers, weights=None, method="sum", invert=None,
+def composite_friction(layers, *, weights=None, method="sum", invert=None,
                        out_range=(1.0, 10.0), neutral=None):
     """Combine penalty rasters into one friction-multiplier surface.
 
@@ -173,7 +173,7 @@ def neutral_values(neutral, n):
                                else np.repeat(values, n))]
 
 
-def describe_layer(layer, neutral=0.0):
+def describe_layer(layer, *, neutral=0.0):
     """How a penalty layer lies around its neutral value.
 
     Returns ``{"min", "max", "below", "has_neutral"}``: the range of the finite

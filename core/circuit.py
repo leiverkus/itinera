@@ -38,7 +38,7 @@ def _symmetric_conductance(matrix):
     return (g + g.transpose()).tocsr() * 0.5
 
 
-def current_density(matrix, sources, targets, corridor_tolerance=None,
+def current_density(matrix, sources, targets, *, corridor_tolerance=None,
                     progress=None):
     """Symmetric circuit current density from ``sources`` to ``targets``.
 
@@ -145,7 +145,7 @@ def current_density(matrix, sources, targets, corridor_tolerance=None,
 
 
 def restoration_score(matrix, rows, cols, sources, targets, cellsize,
-                      window, improved_resistance=1.0, progress=None,
+                      window, *, improved_resistance=1.0, progress=None,
                       return_restored=False):
     """McRae (2012) barrier / restoration improvement map.
 

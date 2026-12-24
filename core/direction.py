@@ -28,7 +28,7 @@ def nodes_to_xy(nodes, n_cols, cellsize):
 
 
 def direction_check(matrix, origin, destination, n_cols, cellsize,
-                    buffer_distance=None):
+                    *, buffer_distance=None):
     """Compute the forward (origin→destination) and reverse
     (destination→origin) least-cost paths and how much they differ.
 

@@ -105,7 +105,7 @@ def _to_unit(slope, unit):
 
 
 @functools.lru_cache(maxsize=32)
-def make_slope_table_cost(text, unit="degrees"):
+def make_slope_table_cost(text, *, unit="degrees"):
     """Return a cost function ``f(slope, distance, **_)`` for a table.
 
     Cost per metre is linearly interpolated in the table (slope converted from
